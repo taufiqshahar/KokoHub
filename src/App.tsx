@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { repo, type AuthUser } from './data';
+import type { MySchool } from './domain/types';
+import { SchoolProvider, useSchool } from './state';
+import { match, useRoute } from './lib/router';
+import { Layout } from './ui/Layout';
+import { Button, Empty, Spinner, errMsg } from './ui/kit';
+import { Login } from './pages/Login';
+import { Onboarding } from './pages/Onboarding';
+import { Dashboard } from './pages/Dashboard';
+import { MeetingForm } from './pages/MeetingForm';
+import { MeetingList } from './pages/MeetingList';
+import { ProgramForm } from './pages/ProgramForm';
+import { ProgramList } from './pages/ProgramList';
+import { UnitProfile } from './pages/UnitProfile';
+import { StudentsTeachers } from './pages/StudentsTeachers';
+import { ImportStudents } from './pages/ImportStudents';
+import { StudentProfile } from './pages/StudentProfile';
+import { Settings } from './pages/Settings';
+import { MeetingPrint } from './print/MeetingPrint';
+import { ProgramPrint } from './print/ProgramPrint';
+import { AttendanceSheetPrint } from './print/AttendanceSheetPrint';
+import { StudentPrint } from './print/StudentPrint';
+
+const ACTIVE_KEY = 'kokohub-active-school';
+
+export function App() {
+  const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
+  useEffect(() => {
+    void repo.currentUser().then(setUser);
+    return repo.onAuthChange(setUser);
+  }, []);
+  if (user === undefined) return <Spinner />;
+  if (!user) return <Login />;
+  return <SchoolGate key={user.id} user={user} />;
+}
+
+function SchoolGate({ user }: { user: AuthUser }) {
+  const [list, setList] = useState<MySchool[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(ACTIVE_KEY));
+
+  const load = useCallback(async () => {
+    try {
+      setError(null);
+      setList(await repo.mySchools());
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  if (error) {
+    return (
+      <div className="auth-panel" style={{ minHeight: '100vh' }}>
+        <Empty icon="alert" title="Gagal memuatkan sekolah">{error}</Empty>
+        <Button onClick={() => void load()} icon="refresh">Cuba lagi</Button>
+      </div>
+    );
+  }
+  if (!list) return <Spinner />;
+  if (list.length === 0) return <Onboarding user={user} onCreated={load} />;
+
+  const active = list.find((s) => s.school.id === activeId) ?? list[0]!;
+  if (list.length > 1 && !list.some((s) => s.school.id === activeId)) {
+    return (
+      <div className="auth-panel" style={{ minHeight: '100vh' }}>
+        <div className="auth-box">
+          <h2>Pilih sekolah</h2>
+          {list.map((s) => (
+            <button key={s.school.id} className="persona" onClick={() => { localStorage.setItem(ACTIVE_KEY, s.school.id); setActiveId(s.school.id); }}>
+              <div><strong>{s.school.name}</strong><small>{s.school.code ?? ''}</small></div>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <SchoolProvider key={`${active.school.id}`} my={active} onSchoolChange={load}>
+      <Routes email={user.email} />
+    </SchoolProvider>
+  );
+}
+
+function Routes({ email }: { email: string }) {
+  const { path, query } = useRoute();
+  const { data, error, reload } = useSchool();
+
+  // Print views render without the app chrome.
+  const printRoutes: Array<[string, (p: Record<string, string>) => ReactElement]> = [
+    ['/laporan/:id/cetak', (p) => <MeetingPrint id={p.id!} />],
+    ['/laporan/:id/kehadiran', (p) => <AttendanceSheetPrint id={p.id!} />],
+    ['/opr/:id/cetak', (p) => <ProgramPrint id={p.id!} />],
+    ['/profil-murid/:id/cetak', (p) => <StudentPrint id={p.id!} />],
+  ];
+  const needsData = !data; // background reloads keep the current page mounted (no lost state)
+
+  for (const [pattern, render] of printRoutes) {
+    const params = match(pattern, path);
+    if (params) return needsData ? <Spinner /> : render(params);
+  }
+
+  let page: ReactElement;
+  let params: Record<string, string> | null;
+  if (error && !data) {
+    page = <Empty icon="alert" title="Gagal memuatkan data">{error} <Button variant="secondary" onClick={() => void reload()}>Cuba lagi</Button></Empty>;
+  } else if (needsData) page = <Spinner />;
+  else if (path === '/') page = <Dashboard />;
+  else if (path === '/laporan/baru') page = <MeetingForm key="new" unitId={query.get('unit') ?? undefined} />;
+  else if ((params = match('/laporan/:id/edit', path))) page = <MeetingForm key={params.id} id={params.id} />;
+  else if (path === '/laporan') page = <MeetingList />;
+  else if (path === '/opr/baru') page = <ProgramForm key="new" />;
+  else if ((params = match('/opr/:id/edit', path))) page = <ProgramForm key={params.id} id={params.id} />;
+  else if (path === '/opr') page = <ProgramList />;
+  else if (path === '/unit') page = <UnitProfile unitId={query.get('id') ?? undefined} />;
+  else if (path === '/murid') page = <StudentsTeachers />;
+  else if (path === '/import') page = <ImportStudents />;
+  else if (path === '/profil-murid') page = <StudentProfile id={query.get('id') ?? undefined} />;
+  else if (path === '/tetapan') page = <Settings />;
+  else page = <Empty icon="alert" title="Halaman tidak dijumpai"><a href="#/">Kembali ke Dashboard</a></Empty>;
+
+  return <Layout path={path} email={email}>{page}</Layout>;
+}

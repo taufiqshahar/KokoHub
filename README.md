@@ -1,0 +1,101 @@
+# KokoHub
+
+Sistem pengurusan dan pelaporan kokurikulum sekolah. Ia SaaS berbilang sekolah yang dibina atas Supabase dan React.
+
+Fungsi teras:
+- Laporan perjumpaan unit dengan kehadiran dan PDF A4.
+- OPR program dan pencapaian.
+- Dashboard pemantauan.
+- Profil unit dan profil murid.
+- Import murid dari IDME/Excel.
+- Naik tahun dan arkib.
+
+Analisis reka bentuk, perbandingan dengan sistem asal dan pelan fasa 2: [`docs/ANALYSIS.md`](docs/ANALYSIS.md).
+
+## Mula pantas (mod demo, tanpa pelayan)
+
+```bash
+npm install
+npm run dev
+```
+
+Buka http://localhost:5173. Tanpa pemboleh ubah persekitaran, aplikasi berjalan dalam **mod demo**:
+- Data contoh sekolah rekaan disimpan dalam `localStorage`.
+- Log masuk sebagai Setiausaha atau Guru Penasihat untuk melihat beza peranan.
+- Tetapan → "Tetapkan semula data demo" memulihkan data asal.
+
+Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://app.anda.my/?demo`) untuk paksa mod demo. Ini berguna untuk demo jualan dan latihan.
+
+## Persediaan Supabase (produksi)
+
+1. Cipta projek di https://supabase.com. Untuk Malaysia, pilih rantau **Singapore**.
+2. Jalankan migrasi mengikut urutan. Gunakan Supabase CLI (`supabase db push`) atau tampal setiap fail dalam SQL Editor:
+   ```
+   supabase/migrations/20261205000001_core_schema.sql
+   supabase/migrations/20261205000002_security.sql
+   supabase/migrations/20261205000003_rpc.sql
+   supabase/migrations/20261205000004_storage.sql
+   ```
+3. Konfigurasi di **Authentication**:
+   - **URL Configuration**:
+     - Tetapkan *Site URL* kepada domain aplikasi.
+     - Tambah domain yang sama dalam *Redirect URLs*.
+   - **Providers → Google**: aktifkan (untuk akaun DELIMa). Perlukan OAuth Client ID daripada Google Cloud Console.
+   - **Providers → Email**: aktifkan untuk log masuk pautan e-mel (magic link).
+4. Salin `.env.example` ke `.env.local` dan isi:
+   ```
+   VITE_SUPABASE_URL=https://xxxx.supabase.co
+   VITE_SUPABASE_ANON_KEY=<anon / publishable key>
+   ```
+   Kunci anon selamat didedahkan kepada pelayar kerana semua akses dikawal oleh RLS. **Jangan** sekali-kali letak kunci `service_role` di frontend.
+5. `npm run build`. Folder `dist/` ialah laman statik dan boleh dihoskan di Netlify, Vercel, Cloudflare Pages atau Firebase Hosting.
+
+### Aliran pengguna
+
+1. Pengguna pertama log masuk, kemudian **Daftar sekolah** dan menjadi Setiausaha (`admin`).
+2. Admin import murid (Urus Murid & Guru → Import).
+3. Admin tambah guru dengan e-mel dan tetapkan peranan.
+4. Admin lantik guru penasihat dalam Profil Unit.
+5. Guru log masuk dengan e-mel yang sama. Akaun dipautkan secara automatik (`accept_invites`).
+
+## Peranan dan akses
+
+| Peranan | Boleh |
+|---------|-------|
+| `admin` (Setiausaha) | Semua, termasuk tetapan, naik tahun dan urus peranan |
+| `pk` (PK Kokurikulum) | Semua data sekolah, sahkan laporan, urus murid. Tidak boleh urus peranan atau tetapan. |
+| `teacher` | Lihat data sekolah (tanpa No. KP). Isi atau ubah laporan dan OPR hanya bagi **unit yang dinasihati**. |
+
+Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya di UI.
+
+## Skrip
+
+| Arahan | Fungsi |
+|--------|--------|
+| `npm run dev` | Pelayan pembangunan |
+| `npm run build` | Semakan jenis + build produksi |
+| `npm run typecheck` | Semakan jenis TypeScript |
+| `npm test` | Ujian unit domain (Vitest) |
+| `npm run test:db` | Ujian RLS/RPC terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
+
+## Struktur
+
+```
+src/
+  domain/   logik tulen: jenis, format, statistik, parser import, validasi (+ ujian)
+  data/     antara muka Repo + SupabaseRepo + DemoRepo + data benih demo
+  pages/    skrin aplikasi
+  print/    templat cetak A4 (PDF melalui "Simpan sebagai PDF")
+  ui/       kit komponen, ikon, carta SVG, layout
+  lib/      router hash, pemprosesan imej, CSV
+supabase/
+  migrations/  skema, RLS, RPC, storan
+  tests/       ujian RLS (37 penegasan)
+```
+
+## Nota keselamatan
+
+- No. KP disimpan dalam jadual `student_identities`, yang hanya boleh dibaca oleh staf (`admin`/`pk`).
+- Gambar disimpan dalam bucket peribadi `school-media/{school_id}/...` dan diakses dengan URL bertandatangan.
+- Setiap perubahan pada jadual utama direkodkan dalam `audit_log`.
+- Sistem menghalang sekolah daripada kehilangan admin terakhir.

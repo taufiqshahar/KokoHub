@@ -1,0 +1,450 @@
+// In-browser sandbox implementing the same Repo contract and the same
+// permission rules as the database RLS, so a demo behaves like production.
+import type {
+  Component, ImportRow, Meeting, MeetingInput, MeetingSummary, Membership, MySchool, Program, ProgramInput,
+  Role, School, Student, StudentAttendanceSummary, Teacher, Unit,
+} from '../domain/types';
+import {
+  AppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type DemoPersona, type ImageKind,
+  type Member, type Repo, type StudentInput, type TeacherInput, type UnitInput,
+} from './repo';
+import { buildDemoDB, DEMO_USERS, type DemoDB } from './seed';
+
+const KEY = 'kokohub-demo-v1';
+const USER_KEY = 'kokohub-demo-user';
+const uuid = () => crypto.randomUUID();
+const clone = <T,>(v: T): T => structuredClone(v);
+const deny = () => new AppError('Anda tiada kebenaran untuk tindakan ini.', '42501');
+
+export class DemoRepo implements Repo {
+  readonly mode = 'demo' as const;
+  private db: DemoDB;
+  private listeners = new Set<(u: AuthUser | null) => void>();
+
+  constructor() {
+    this.db = this.load();
+  }
+
+  private load(): DemoDB {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as DemoDB;
+        if (parsed.version === 1) return parsed;
+      }
+    } catch { /* corrupted — reseed */ }
+    const fresh = buildDemoDB();
+    this.persist(fresh);
+    return fresh;
+  }
+
+  private persist(db = this.db) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(db));
+    } catch {
+      throw new AppError('Storan demo pelayar penuh. Tetapkan semula demo di Tetapan.', 'quota');
+    }
+  }
+
+  private mutate<T>(fn: (db: DemoDB) => T): T {
+    const draft = clone(this.db);
+    const out = fn(draft);
+    this.persist(draft); // throws before commit if storage is full
+    this.db = draft;
+    return out;
+  }
+
+  private async tick() {
+    await new Promise((r) => setTimeout(r, 60)); // keep async semantics & loading states honest
+  }
+
+  // ---- auth --------------------------------------------------------------
+  private userId(): string | null {
+    return sessionStorage.getItem(USER_KEY);
+  }
+
+  private role(): Role | null {
+    return this.db.members.find((m) => m.userId === this.userId())?.role ?? null;
+  }
+
+  private isStaff() {
+    const r = this.role();
+    return r === 'admin' || r === 'pk';
+  }
+
+  private myTeacherId() {
+    return this.db.members.find((m) => m.userId === this.userId())?.teacherId;
+  }
+
+  private canManageUnit(unitId: string) {
+    if (this.isStaff()) return true;
+    const tid = this.myTeacherId();
+    return !!tid && this.db.advisors.some((a) => a.unitId === unitId && a.teacherId === tid);
+  }
+
+  private requireStaff() {
+    if (!this.isStaff()) throw deny();
+  }
+
+  async currentUser(): Promise<AuthUser | null> {
+    const id = this.userId();
+    if (!id) return null;
+    const u = Object.values(DEMO_USERS).find((x) => x.id === id);
+    return u ? { ...u } : null;
+  }
+
+  onAuthChange(cb: (u: AuthUser | null) => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
+  private async emit() {
+    const u = await this.currentUser();
+    this.listeners.forEach((cb) => cb(u));
+  }
+
+  async signInWithEmail(): Promise<void> {
+    throw new AppError('Mod demo: pilih peranan untuk mencuba sistem.');
+  }
+
+  async signInWithGoogle(): Promise<void> {
+    throw new AppError('Mod demo: pilih peranan untuk mencuba sistem.');
+  }
+
+  async signInDemo(persona: DemoPersona): Promise<void> {
+    sessionStorage.setItem(USER_KEY, DEMO_USERS[persona].id);
+    await this.emit();
+  }
+
+  async resetDemo(): Promise<void> {
+    this.db = buildDemoDB();
+    this.persist();
+  }
+
+  async signOut(): Promise<void> {
+    sessionStorage.removeItem(USER_KEY);
+    await this.emit();
+  }
+
+  // ---- tenancy -----------------------------------------------------------
+  async mySchools(): Promise<MySchool[]> {
+    await this.tick();
+    const m = this.db.members.find((x) => x.userId === this.userId());
+    return m ? [{ school: clone(this.db.school), role: m.role, teacherId: m.teacherId }] : [];
+  }
+
+  async createSchool(_i: CreateSchoolInput): Promise<string> {
+    throw new AppError('Mod demo menggunakan sekolah contoh. Daftar akaun untuk sekolah sebenar.');
+  }
+
+  async updateSchool(_id: string, patch: Partial<School>): Promise<void> {
+    if (this.role() !== 'admin') throw deny();
+    this.mutate((db) => { Object.assign(db.school, patch); });
+  }
+
+  async listMembers(): Promise<Member[]> {
+    return clone(this.db.members);
+  }
+
+  async setMemberRole(_s: string, userId: string, role: Role): Promise<void> {
+    if (this.role() !== 'admin') throw deny();
+    this.mutate((db) => {
+      const m = db.members.find((x) => x.userId === userId);
+      if (!m) throw new AppError('Ahli tidak dijumpai.');
+      if (m.role === 'admin' && role !== 'admin' && db.members.filter((x) => x.role === 'admin').length === 1) {
+        throw new AppError('Sekolah mesti mempunyai sekurang-kurangnya seorang pentadbir.');
+      }
+      m.role = role;
+    });
+  }
+
+  // ---- reference data ----------------------------------------------------
+  async listTeachers(): Promise<Teacher[]> {
+    await this.tick();
+    return clone(this.db.teachers).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async saveTeacher(_s: string, t: TeacherInput): Promise<string> {
+    this.requireStaff();
+    return this.mutate((db) => {
+      const email = t.email?.toLowerCase();
+      if (email && db.teachers.some((x) => x.id !== t.id && x.email?.toLowerCase() === email)) {
+        throw new AppError('E-mel ini sudah digunakan oleh guru lain.', '23505');
+      }
+      if (t.id) {
+        const x = db.teachers.find((y) => y.id === t.id);
+        if (!x) throw new AppError('Guru tidak dijumpai.');
+        Object.assign(x, { ...t, email });
+        return x.id;
+      }
+      const nt: Teacher = { ...t, email, id: uuid() };
+      db.teachers.push(nt);
+      return nt.id;
+    });
+  }
+
+  async listUnits(): Promise<Unit[]> {
+    await this.tick();
+    return clone(this.db.units);
+  }
+
+  async saveUnit(_s: string, u: UnitInput): Promise<string> {
+    this.requireStaff();
+    return this.mutate((db) => {
+      const dup = db.units.find((x) => x.id !== u.id && x.component === u.component && x.name.toUpperCase() === u.name.toUpperCase());
+      if (dup) throw new AppError('Unit dengan nama ini sudah wujud.', '23505');
+      if (u.id) {
+        const x = db.units.find((y) => y.id === u.id);
+        if (!x) throw new AppError('Unit tidak dijumpai.');
+        Object.assign(x, u);
+        return x.id;
+      }
+      const nu: Unit = { ...u, id: uuid() };
+      db.units.push(nu);
+      return nu.id;
+    });
+  }
+
+  async listAdvisors(_s: string, year: number) {
+    return clone(this.db.advisors.filter((a) => a.year === year));
+  }
+
+  async setUnitAdvisors(_s: string, unitId: string, year: number, teacherIds: string[]): Promise<void> {
+    this.requireStaff();
+    this.mutate((db) => {
+      db.advisors = db.advisors.filter((a) => !(a.unitId === unitId && a.year === year));
+      teacherIds.forEach((teacherId) => db.advisors.push({ unitId, teacherId, year }));
+    });
+  }
+
+  // ---- students ----------------------------------------------------------
+  async listStudents(_s: string, opts: { withIdentity: boolean }): Promise<Student[]> {
+    await this.tick();
+    const withIc = opts.withIdentity && this.isStaff(); // mirror RLS: teachers never get IC numbers
+    return this.db.students.map((s) => ({ ...s, icNo: withIc ? s.icNo : undefined }));
+  }
+
+  async saveStudent(_s: string, s: StudentInput): Promise<string> {
+    this.requireStaff();
+    return this.mutate((db) => {
+      if (s.icNo && db.students.some((x) => x.id !== s.id && x.icNo === s.icNo)) {
+        throw new AppError('No. KP ini sudah didaftarkan untuk murid lain.', '23505');
+      }
+      if (s.id) {
+        const x = db.students.find((y) => y.id === s.id);
+        if (!x) throw new AppError('Murid tidak dijumpai.');
+        Object.assign(x, s);
+        return x.id;
+      }
+      const ns: Student = { ...s, id: uuid() };
+      db.students.push(ns);
+      return ns.id;
+    });
+  }
+
+  async listMemberships(_s: string, year: number): Promise<Membership[]> {
+    return clone(this.db.memberships.filter((m) => m.year === year));
+  }
+
+  async setMembership(_s: string, year: number, studentId: string, component: Component, unitId: string | null) {
+    if (!(this.isStaff() || (unitId && this.canManageUnit(unitId)))) throw deny();
+    this.mutate((db) => {
+      db.memberships = db.memberships.filter((m) => !(m.studentId === studentId && m.year === year && m.component === component));
+      if (unitId) db.memberships.push({ id: uuid(), year, studentId, unitId, component, position: 'Ahli', positionRank: 99 });
+    });
+  }
+
+  async setPosition(membershipId: string, position: string, rank: number): Promise<void> {
+    const m = this.db.memberships.find((x) => x.id === membershipId);
+    if (!m) throw new AppError('Keahlian tidak dijumpai.');
+    if (!this.canManageUnit(m.unitId)) throw deny();
+    this.mutate((db) => {
+      const x = db.memberships.find((y) => y.id === membershipId)!;
+      x.position = position;
+      x.positionRank = rank;
+    });
+  }
+
+  async importStudents(_s: string, year: number, rows: ImportRow[]) {
+    this.requireStaff();
+    await this.tick();
+    return this.mutate((db) => {
+      const res = { inserted: 0, updated: 0, memberships: 0, unitsCreated: 0 };
+      for (const r of rows) {
+        let s = (r.icNo && db.students.find((x) => x.icNo === r.icNo))
+          || db.students.find((x) => x.name === r.name && x.className === r.className);
+        if (s) {
+          Object.assign(s, { name: r.name, className: r.className, grade: r.grade, gender: r.gender ?? s.gender, status: 'aktif' });
+          if (r.icNo) s.icNo = r.icNo;
+          res.updated++;
+        } else {
+          s = { id: uuid(), name: r.name, className: r.className, grade: r.grade, gender: r.gender, status: 'aktif', icNo: r.icNo };
+          db.students.push(s);
+          res.inserted++;
+        }
+        for (const c of ['PBB', 'KP', 'SP', 'RS'] as const) {
+          const uname = r.units[c];
+          if (!uname) continue;
+          let u = db.units.find((x) => x.component === c && x.name.toUpperCase() === uname);
+          if (!u) {
+            u = { id: uuid(), component: c, name: uname, maxMembers: 0, registrationOpen: true, active: true };
+            db.units.push(u);
+            res.unitsCreated++;
+          }
+          const sid = s.id;
+          const existing = db.memberships.find((m) => m.studentId === sid && m.year === year && m.component === c);
+          if (existing) {
+            if (existing.unitId !== u.id) Object.assign(existing, { unitId: u.id, position: 'Ahli', positionRank: 99 });
+          } else {
+            db.memberships.push({ id: uuid(), year, studentId: sid, unitId: u.id, component: c, position: 'Ahli', positionRank: 99 });
+          }
+          res.memberships++;
+        }
+      }
+      return res;
+    });
+  }
+
+  // ---- meetings ----------------------------------------------------------
+  async listMeetingSummaries(_s: string, year: number): Promise<MeetingSummary[]> {
+    await this.tick();
+    return this.db.meetings
+      .filter((m) => m.year === year)
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((m) => ({
+        id: m.id, year: m.year, unitId: m.unitId, meetingNo: m.meetingNo, date: m.date, status: m.status,
+        objective: m.objective, preparedByName: m.preparedByName, photos: m.photos,
+        present: m.attendance.filter((a) => a.present).length, total: m.attendance.length,
+      }));
+  }
+
+  async listStudentAttendance(_s: string, year: number): Promise<StudentAttendanceSummary[]> {
+    const unitComp = new Map(this.db.units.map((u) => [u.id, u.component]));
+    const acc = new Map<string, StudentAttendanceSummary>();
+    for (const m of this.db.meetings) {
+      if (m.year !== year) continue;
+      const component = unitComp.get(m.unitId)!;
+      for (const a of m.attendance) {
+        const k = `${a.studentId}|${component}`;
+        const row = acc.get(k) ?? { studentId: a.studentId, component, present: 0, total: 0 };
+        row.total++;
+        if (a.present) row.present++;
+        acc.set(k, row);
+      }
+    }
+    return [...acc.values()];
+  }
+
+  async studentAttendanceDetail(studentId: string, year: number): Promise<AttendanceDetail[]> {
+    const unitComp = new Map(this.db.units.map((u) => [u.id, u.component]));
+    return this.db.meetings
+      .filter((m) => m.year === year)
+      .flatMap((m) => {
+        const a = m.attendance.find((x) => x.studentId === studentId);
+        return a ? [{
+          meetingId: m.id, unitId: m.unitId, component: unitComp.get(m.unitId)!, meetingNo: m.meetingNo,
+          date: m.date, objective: m.objective, present: a.present,
+        }] : [];
+      })
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  async getMeeting(id: string): Promise<Meeting> {
+    await this.tick();
+    const m = this.db.meetings.find((x) => x.id === id);
+    if (!m) throw new AppError('Laporan tidak dijumpai.', 'P0002');
+    return clone(m);
+  }
+
+  async saveMeeting(_s: string, input: MeetingInput): Promise<string> {
+    if (!this.canManageUnit(input.unitId)) throw deny();
+    await this.tick();
+    return this.mutate((db) => {
+      const dup = db.meetings.find((x) => x.id !== input.id && x.unitId === input.unitId && x.year === input.year && x.meetingNo === input.meetingNo);
+      if (dup) throw new AppError('Nombor perjumpaan ini sudah digunakan bagi unit ini.', '23505');
+      const clean = { ...input, activities: input.activities.map((a) => a.trim()).filter(Boolean) };
+      const now = new Date().toISOString();
+      if (input.id) {
+        const i = db.meetings.findIndex((x) => x.id === input.id);
+        if (i === -1) throw new AppError('Laporan tidak dijumpai.', 'P0002');
+        const prev = db.meetings[i]!;
+        if (!this.canManageUnit(prev.unitId)) throw deny();
+        db.meetings[i] = { ...prev, ...clean, id: prev.id, updatedAt: now };
+        return prev.id;
+      }
+      const m: Meeting = { ...clean, id: uuid(), createdAt: now, updatedAt: now };
+      db.meetings.push(m);
+      return m.id;
+    });
+  }
+
+  async deleteMeeting(id: string): Promise<void> {
+    const m = this.db.meetings.find((x) => x.id === id);
+    if (!m) return;
+    if (!(this.isStaff() || (m.status === 'draf' && this.canManageUnit(m.unitId)))) throw deny();
+    this.mutate((db) => { db.meetings = db.meetings.filter((x) => x.id !== id); });
+  }
+
+  // ---- programmes --------------------------------------------------------
+  async listPrograms(_s: string, year: number): Promise<Program[]> {
+    await this.tick();
+    return clone(this.db.programs.filter((p) => p.year === year)).sort((a, b) => b.startDate.localeCompare(a.startDate));
+  }
+
+  async saveProgram(_s: string, input: ProgramInput): Promise<string> {
+    if (!this.role()) throw deny();
+    await this.tick();
+    return this.mutate((db) => {
+      const achievers = input.achievements.flatMap((a) => a.studentIds);
+      const participantIds = [...new Set([...input.participantIds, ...achievers])];
+      if (input.id) {
+        const i = db.programs.findIndex((x) => x.id === input.id);
+        if (i === -1) throw new AppError('OPR tidak dijumpai.', 'P0002');
+        db.programs[i] = { ...db.programs[i]!, ...input, participantIds, id: input.id };
+        return input.id;
+      }
+      const p: Program = { ...input, participantIds, id: uuid(), createdAt: new Date().toISOString() };
+      db.programs.push(p);
+      return p.id;
+    });
+  }
+
+  async deleteProgram(id: string): Promise<void> {
+    this.requireStaff();
+    this.mutate((db) => { db.programs = db.programs.filter((x) => x.id !== id); });
+  }
+
+  // ---- media -------------------------------------------------------------
+  async uploadImage(_s: string, _k: ImageKind, blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result));
+      fr.onerror = () => reject(new AppError('Gagal membaca gambar.'));
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  async imageUrl(path: string): Promise<string> {
+    return path;
+  }
+
+  async promoteYear(_s: string, newYear: number) {
+    if (this.role() !== 'admin') throw deny();
+    return this.mutate((db) => {
+      if (newYear !== db.school.currentYear + 1) throw new AppError(`Tahun baharu mesti ${db.school.currentYear + 1}.`);
+      const oldYear = db.school.currentYear;
+      let graduated = 0;
+      let promoted = 0;
+      for (const s of db.students) {
+        if (s.status !== 'aktif') continue;
+        if (s.grade >= 5) { s.status = 'tamat'; graduated++; } else { s.grade++; promoted++; }
+      }
+      const active = new Set(db.students.filter((s) => s.status === 'aktif').map((s) => s.id));
+      db.memberships.filter((m) => m.year === oldYear && m.component === 'RS' && active.has(m.studentId))
+        .forEach((m) => db.memberships.push({ ...m, id: uuid(), year: newYear, position: 'Ahli', positionRank: 99 }));
+      db.advisors.filter((a) => a.year === oldYear).forEach((a) => db.advisors.push({ ...a, year: newYear }));
+      db.school.currentYear = newYear;
+      return { promoted, graduated };
+    });
+  }
+}

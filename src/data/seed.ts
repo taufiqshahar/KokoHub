@@ -1,0 +1,231 @@
+// Deterministic, fictional demo dataset. All names and the school are invented.
+import type {
+  Component, Meeting, Membership, Program, School, Student, Teacher, Unit, UnitAdvisor,
+} from '../domain/types';
+import { positionRank } from '../domain/constants';
+
+export interface DemoDB {
+  version: number;
+  school: School;
+  members: Array<{ userId: string; role: 'admin' | 'pk' | 'teacher'; teacherId?: string }>;
+  teachers: Teacher[];
+  units: Unit[];
+  advisors: UnitAdvisor[];
+  students: Student[];
+  memberships: Membership[];
+  meetings: Meeting[];
+  programs: Program[];
+}
+
+export const DEMO_USERS = {
+  admin: { id: 'demo-admin', email: 'setiausaha@demo.kokohub.my' },
+  teacher: { id: 'demo-teacher', email: 'guru@demo.kokohub.my' },
+} as const;
+
+// Mulberry32 — tiny seeded PRNG so the demo looks the same for everyone.
+function prng(seed: number) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Simple SVG illustration (no external assets, no copyrighted imagery). */
+export function demoPhoto(caption: string, hue: number): string {
+  const people = Array.from({ length: 9 }, (_, i) => {
+    const x = 50 + i * 78;
+    const c = `hsl(${(hue + i * 40) % 360} 65% 45%)`;
+    return `<circle cx="${x}" cy="300" r="16" fill="#f1c9a5"/><rect x="${x - 15}" y="318" width="30" height="80" rx="8" fill="${c}"/>`;
+  }).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${hue} 70% 80%)"/><stop offset="1" stop-color="hsl(${hue} 60% 95%)"/></linearGradient></defs>
+<rect width="800" height="600" fill="url(#s)"/><circle cx="680" cy="110" r="46" fill="#fff" opacity=".85"/>
+<rect y="390" width="800" height="210" fill="hsl(${(hue + 100) % 360} 45% 42%)"/>${people}
+<rect y="530" width="800" height="70" fill="rgba(15,23,42,.72)"/>
+<text x="24" y="575" font-family="system-ui,sans-serif" font-size="30" font-weight="700" fill="#fff">${caption.replace(/[<&>]/g, '')}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const MALE = ['MUHAMMAD AMIRUL', 'AHMAD DANIAL', 'ADAM HARRIS', 'AQIL HAKIMI', 'IMRAN HAKIM', 'HAZIQ SYAFIQ', 'ZAFRAN IQBAL', 'NAUFAL AIMAN', 'RAYYAN FARHAN', 'IRFAN HAMZAH', 'LUQMAN HADI', 'FARIS IKHWAN'];
+const FEMALE = ['NUR AISYAH', 'HANA SOFEA', 'AINA SOFIA', 'ALYA BALQIS', 'QISTINA AMANI', 'ZARA QAISARA', 'NURUL IMAN', 'SITI KHADIJAH', 'DAMIA HUMAIRA', 'AUNI SAFIYYAH'];
+const FATHER = ['ROSLAN', 'ZAKARIA', 'IBRAHIM', 'YUSOF', 'RAHMAN', 'KAMAL', 'AZIZ', 'HASSAN', 'OTHMAN', 'MOHD NOOR'];
+const CHINESE = ['TAN WEI JIE', 'LIM XIN YI', 'WONG KAI XUAN', 'CHONG MEI LING', 'LEE JUN HAO'];
+const INDIAN = ['ARJUN A/L MOHAN', 'KAVITHA A/P RAJU', 'RAJESH A/L KUMAR', 'PRIYA A/P SURESH'];
+
+const UNIT_NAMES: Record<Component, string[]> = {
+  PBB: ['PENGAKAP', 'PUTERI ISLAM', 'KADET REMAJA SEKOLAH', 'BULAN SABIT MERAH', 'KADET POLIS'],
+  KP: ['KELAB ROBOTIK', 'PERSATUAN BAHASA MELAYU', 'KELAB SAINS DAN MATEMATIK', 'PERSATUAN BAHASA INGGERIS', 'KELAB KEBUDAYAAN', 'KELAB PENCINTA ALAM'],
+  SP: ['BOLA SEPAK', 'BOLA JARING', 'CATUR', 'BADMINTON', 'OLAHRAGA'],
+  RS: ['RUMAH MERAH', 'RUMAH BIRU', 'RUMAH HIJAU', 'RUMAH KUNING'],
+};
+
+const ACTIVITIES: Record<Component, Array<{ obj: string; acts: string[] }>> = {
+  PBB: [
+    { obj: 'Latihan Kawad Asas', acts: ['Taklimat keselamatan', 'Kawad kaki: sedia, senang diri, hormat', 'Latihan berkumpulan mengikut regu'] },
+    { obj: 'Latihan Ikatan dan Simpulan Asas', acts: ['Pengenalan jenis ikatan', 'Latihan simpul buku dan simpul manuk', 'Pertandingan mini antara regu'] },
+  ],
+  KP: [
+    { obj: 'Mesyuarat Agung & Pemilihan AJK', acts: ['Ucapan guru penasihat', 'Pemilihan AJK sesi baharu', 'Perancangan aktiviti tahunan'] },
+    { obj: 'Bengkel Projek Berkumpulan', acts: ['Pembahagian kumpulan', 'Sumbang saran idea projek', 'Pembentangan ringkas'] },
+  ],
+  SP: [
+    { obj: 'Latihan Kemahiran Asas', acts: ['Memanaskan badan', 'Latih tubi kemahiran asas', 'Permainan kecil dan penyejukan badan'] },
+    { obj: 'Latihan Taktikal & Perlawanan Persahabatan', acts: ['Taklimat strategi', 'Perlawanan persahabatan', 'Rumusan jurulatih'] },
+  ],
+  RS: [{ obj: 'Perjumpaan & Pemilihan Atlet Rumah', acts: ['Taklimat kejohanan', 'Ujian larian 100m', 'Pemilihan atlet'] }],
+};
+
+export function buildDemoDB(year = 2026): DemoDB {
+  const rand = prng(20261205);
+  const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rand() * arr.length)]!;
+  let idn = 0;
+  const id = (p: string) => `${p}-${(++idn).toString(36).padStart(4, '0')}`;
+
+  const school: School = {
+    id: 'demo-school', name: 'SMK TAMAN ILMU', code: 'XEA0001', level: 'menengah',
+    address: 'Jalan Pendidikan 1, 21000 Kuala Terengganu', state: 'Terengganu', currentYear: year,
+    systemName: 'KokoHub', lowAttendanceThreshold: 50, plan: 'trial',
+  };
+
+  const teacherNames = [
+    'PN. NORAINI BINTI AHMAD', 'PN. ROSMAH BINTI YAACOB', 'EN. HAFIZUDDIN BIN ZAINAL', 'EN. MOHD FAIZAL BIN ISMAIL',
+    'CIK NUR SYAFIQAH BINTI RAZAK', 'EN. AZLAN BIN HASHIM', 'EN. TAN CHEE KEONG', 'CIK ANIS SURAYA BINTI KAMIL',
+    'PN. LATIFAH BINTI OMAR', 'EN. RAVI A/L SUBRAMANIAM', 'PN. ZURAIDA BINTI MAT', 'EN. KHAIRUL ANUAR BIN SALLEH',
+  ];
+  const teachers: Teacher[] = teacherNames.map((name, i) => ({
+    id: id('t'), name, active: true,
+    email: i === 0 ? DEMO_USERS.admin.email : i === 1 ? DEMO_USERS.teacher.email : undefined,
+    title: i === 0 ? 'SETIAUSAHA KOKURIKULUM' : 'GURU PENASIHAT',
+    userId: i === 0 ? DEMO_USERS.admin.id : i === 1 ? DEMO_USERS.teacher.id : undefined,
+  }));
+
+  const units: Unit[] = (Object.keys(UNIT_NAMES) as Component[]).flatMap((c) =>
+    UNIT_NAMES[c].map((name) => ({ id: id('u'), component: c, name, maxMembers: 0, registrationOpen: true, active: true })),
+  );
+  const unitBy = (name: string) => units.find((u) => u.name === name)!;
+
+  // Advisors: teacher #2 (demo teacher) advises PENGAKAP so the RBAC demo is meaningful.
+  const advisors: UnitAdvisor[] = [];
+  units.forEach((u, i) => {
+    const t1 = teachers[(i % (teachers.length - 1)) + 1]!;
+    advisors.push({ unitId: u.id, teacherId: t1.id, year });
+  });
+  advisors.push({ unitId: unitBy('PENGAKAP').id, teacherId: teachers[0]!.id, year });
+
+  const classes = ['AMANAH', 'BESTARI', 'CEMERLANG'];
+  const students: Student[] = [];
+  for (let grade = 1; grade <= 5; grade++) {
+    for (const cls of classes) {
+      for (let k = 0; k < 8; k++) {
+        const r = rand();
+        let name: string;
+        let gender: 'L' | 'P';
+        if (r < 0.1) { name = pick(CHINESE); gender = /XIN|MEI/.test(name) ? 'P' : 'L'; }
+        else if (r < 0.17) { name = pick(INDIAN); gender = name.includes('A/P') ? 'P' : 'L'; }
+        else if (r < 0.58) { name = `${pick(MALE)} BIN ${pick(FATHER)}`; gender = 'L'; }
+        else { name = `${pick(FEMALE)} BINTI ${pick(FATHER)}`; gender = 'P'; }
+        const dob = `${String(year - 12 - grade).slice(2)}${String(1 + Math.floor(rand() * 12)).padStart(2, '0')}${String(1 + Math.floor(rand() * 28)).padStart(2, '0')}`;
+        const tail = String(Math.floor(rand() * 500) * 2 + (gender === 'L' ? 1 : 0)).padStart(4, '0');
+        students.push({
+          id: id('s'), name, gender, grade, className: `${grade} ${cls}`, status: 'aktif', icNo: `${dob}11${tail}`,
+        });
+      }
+    }
+  }
+  // one transferred student to show status handling
+  students[students.length - 1]!.status = 'pindah';
+
+  const memberships: Membership[] = [];
+  for (const s of students) {
+    if (s.status !== 'aktif') continue;
+    for (const c of ['PBB', 'KP', 'SP', 'RS'] as const) {
+      const pool = units.filter((u) => u.component === c && (c !== 'PBB' || (s.gender === 'P' ? u.name !== 'PENGAKAP' || rand() < 0.3 : u.name !== 'PUTERI ISLAM')));
+      if (c !== 'RS' && rand() < 0.04) continue; // a few unplaced students
+      const unit = pick(pool);
+      memberships.push({ id: id('m'), year, studentId: s.id, unitId: unit.id, component: c, position: 'Ahli', positionRank: 99 });
+    }
+  }
+  // Organisation chart for a few units
+  const POS = ['PENGERUSI', 'NAIB PENGERUSI', 'SETIAUSAHA', 'BENDAHARI', 'AHLI JAWATANKUASA'];
+  for (const u of units.filter((x) => x.component !== 'RS')) {
+    memberships.filter((m) => m.unitId === u.id).slice(0, 5).forEach((m, i) => {
+      m.position = POS[i]!;
+      m.positionRank = positionRank(POS[i]!);
+    });
+  }
+
+  // Meetings: Sep–Nov; most units report, some lag behind (realistic compliance view).
+  const meetings: Meeting[] = [];
+  const dates = ['2026-09-16', '2026-09-30', '2026-10-14', '2026-10-28', '2026-11-11'];
+  units.forEach((u, ui) => {
+    const howMany = u.component === 'RS' ? (ui % 2) : ui % 5 === 4 ? 0 : 2 + (ui % 4);
+    const members = memberships.filter((m) => m.unitId === u.id).map((m) => m.studentId);
+    const adv = advisors.find((a) => a.unitId === u.id)!;
+    const advisor = teachers.find((t) => t.id === adv.teacherId)!;
+    for (let n = 1; n <= howMany && n <= dates.length; n++) {
+      const tpl = ACTIVITIES[u.component][(n - 1) % ACTIVITIES[u.component].length]!;
+      const rate = 0.72 + rand() * 0.27;
+      const created = `${dates[n - 1]}T10:00:00.000Z`;
+      meetings.push({
+        id: id('mt'), year, unitId: u.id, meetingNo: n, date: dates[n - 1]!, startTime: '14:30', endTime: '16:00',
+        venue: u.component === 'SP' || u.component === 'RS' ? 'PADANG SEKOLAH' : u.component === 'PBB' ? 'DATARAN SEKOLAH' : 'BILIK GERAKAN',
+        civicElement: pick(['HORMAT-MENGHORMATI : KEBUDAYAAN', 'BERTANGGUNGJAWAB : KENEGARAAN', 'KASIH SAYANG']),
+        kbatElement: pick(['MENYELESAIKAN MASALAH', 'MENGAPLIKASI', 'MEMBUAT KEPUTUSAN']),
+        pikebm: pick(['BINA KATA', 'TIADA SISIPAN', 'KOSA KATA']),
+        objective: tpl.obj, activities: tpl.acts,
+        reflection: 'Ahli memberikan kerjasama yang baik dan objektif perjumpaan tercapai. Latihan susulan akan diadakan pada perjumpaan akan datang.',
+        preparedByName: advisor.name, preparedByTitle: `GURU PENASIHAT ${u.name}`,
+        verifiedByName: teachers[0]!.name, verifiedByTitle: 'PENOLONG KANAN KOKURIKULUM',
+        photos: [demoPhoto(`${tpl.obj} — ${u.name}`, (ui * 37) % 360), demoPhoto(`Aktiviti berkumpulan — ${u.name}`, (ui * 37 + 60) % 360)],
+        status: n === howMany && ui % 3 === 0 ? 'dihantar' : 'disahkan',
+        teacherIds: [advisor.id],
+        // a couple of habitual absentees make the "perlu perhatian" list meaningful
+        attendance: members.map((sid, k) => ({ studentId: sid, present: k % 11 === 3 ? rand() < 0.2 : rand() < rate })),
+        createdAt: created, updatedAt: created,
+      });
+    }
+  });
+
+  const catur = unitBy('CATUR');
+  const caturMembers = memberships.filter((m) => m.unitId === catur.id).map((m) => m.studentId);
+  const bj = unitBy('BOLA JARING');
+  const bjMembers = memberships.filter((m) => m.unitId === bj.id).map((m) => m.studentId);
+  const programs: Program[] = [
+    {
+      id: id('p'), year, type: 'kejohanan', name: 'KEJOHANAN CATUR PERINGKAT DAERAH 2026', level: 'daerah', pajskTier: 3,
+      startDate: '2026-10-10', endDate: '2026-10-11', startTime: '08:00', endTime: '17:00', venue: 'SMK BUKIT BESAR',
+      organizer: 'PEJABAT PENDIDIKAN DAERAH', component: 'SP', unitId: catur.id,
+      summary: 'Pasukan catur sekolah menunjukkan prestasi cemerlang dengan merangkul satu johan, satu naib johan dan satu tempat ketiga. Latihan intensif akan diteruskan untuk persediaan peringkat negeri.',
+      preparedByName: teachers[6]!.name, preparedByTitle: 'GURU PENASIHAT CATUR',
+      photos: [demoPhoto('Pembukaan Kejohanan', 220), demoPhoto('Pusingan Pertama', 45), demoPhoto('Penyampaian Hadiah', 140)],
+      participantIds: caturMembers.slice(0, 6), teacherIds: [teachers[6]!.id, teachers[7]!.id],
+      achievements: [
+        { placement: 'johan', kind: 'individu', category: 'BAWAH 15 TAHUN', event: 'CATUR INDIVIDU', studentIds: caturMembers.slice(0, 1) },
+        { placement: 'naib_johan', kind: 'berkumpulan', category: 'BAWAH 18 TAHUN', event: 'CATUR BERPASUKAN', studentIds: caturMembers.slice(1, 4) },
+        { placement: 'ketiga', kind: 'individu', category: 'BAWAH 15 TAHUN', event: 'CATUR KILAT', studentIds: caturMembers.slice(4, 5) },
+      ],
+      createdAt: '2026-10-12T09:00:00.000Z',
+    },
+    {
+      id: id('p'), year, type: 'pertandingan', name: 'KARNIVAL BOLA JARING ZON 2026', level: 'zon', pajskTier: 2,
+      startDate: '2026-09-20', venue: 'STADIUM TERTUTUP', organizer: 'MAJLIS SUKAN SEKOLAH ZON', component: 'SP', unitId: bj.id,
+      summary: 'Pasukan bola jaring layak ke separuh akhir dan memperoleh tempat keempat keseluruhan.',
+      preparedByName: teachers[4]!.name, preparedByTitle: 'GURU PENASIHAT BOLA JARING',
+      photos: [demoPhoto('Perlawanan Pembukaan', 300), demoPhoto('Pasukan Sekolah', 10)],
+      participantIds: bjMembers.slice(0, 10), teacherIds: [teachers[4]!.id],
+      achievements: [{ placement: 'keempat', kind: 'berkumpulan', category: 'BAWAH 15 TAHUN', event: 'BOLA JARING', studentIds: bjMembers.slice(0, 7) }],
+      createdAt: '2026-09-21T09:00:00.000Z',
+    },
+  ];
+
+  return {
+    version: 1, school,
+    members: [
+      { userId: DEMO_USERS.admin.id, role: 'admin', teacherId: teachers[0]!.id },
+      { userId: DEMO_USERS.teacher.id, role: 'teacher', teacherId: teachers[1]!.id },
+    ],
+    teachers, units, advisors, students, memberships, meetings, programs,
+  };
+}

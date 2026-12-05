@@ -1,0 +1,128 @@
+// Repository port. UI depends only on this interface; adapters implement it:
+//  - SupabaseRepo: production, multi-tenant, RLS-enforced
+//  - DemoRepo: in-browser sandbox for trials / sales demos (no sign-up)
+
+import type {
+  Component, ImportResult, ImportRow, Meeting, MeetingInput, MeetingSummary, Membership, MySchool,
+  Program, ProgramInput, Role, School, SchoolLevel, Student, StudentAttendanceSummary, Teacher, Unit,
+  UnitAdvisor,
+} from '../domain/types';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+}
+
+export interface CreateSchoolInput {
+  name: string;
+  level: SchoolLevel;
+  year: number;
+  adminName: string;
+  code?: string;
+  address?: string;
+  state?: string;
+}
+
+export interface Member {
+  userId: string;
+  role: Role;
+  teacherId?: string;
+}
+
+export interface AttendanceDetail {
+  meetingId: string;
+  unitId: string;
+  component: Component;
+  meetingNo: number;
+  date: string;
+  objective: string;
+  present: boolean;
+}
+
+export type TeacherInput = Omit<Teacher, 'id' | 'userId'> & { id?: string };
+export type UnitInput = Omit<Unit, 'id'> & { id?: string };
+export type StudentInput = Omit<Student, 'id'> & { id?: string };
+export type ImageKind = 'meetings' | 'programs' | 'students' | 'logo';
+export type DemoPersona = 'admin' | 'teacher';
+
+export interface Repo {
+  readonly mode: 'demo' | 'supabase';
+
+  // --- auth
+  currentUser(): Promise<AuthUser | null>;
+  onAuthChange(cb: (user: AuthUser | null) => void): () => void;
+  signInWithEmail(email: string): Promise<void>;
+  signInWithGoogle(): Promise<void>;
+  signInDemo?(persona: DemoPersona): Promise<void>;
+  resetDemo?(): Promise<void>;
+  signOut(): Promise<void>;
+
+  // --- tenancy
+  mySchools(): Promise<MySchool[]>;
+  createSchool(input: CreateSchoolInput): Promise<string>;
+  updateSchool(id: string, patch: Partial<Omit<School, 'id' | 'plan' | 'planExpiresAt'>>): Promise<void>;
+  listMembers(schoolId: string): Promise<Member[]>;
+  setMemberRole(schoolId: string, userId: string, role: Role): Promise<void>;
+
+  // --- reference data
+  listTeachers(schoolId: string): Promise<Teacher[]>;
+  saveTeacher(schoolId: string, t: TeacherInput): Promise<string>;
+  listUnits(schoolId: string): Promise<Unit[]>;
+  saveUnit(schoolId: string, u: UnitInput): Promise<string>;
+  listAdvisors(schoolId: string, year: number): Promise<UnitAdvisor[]>;
+  setUnitAdvisors(schoolId: string, unitId: string, year: number, teacherIds: string[]): Promise<void>;
+
+  // --- students
+  listStudents(schoolId: string, opts: { withIdentity: boolean }): Promise<Student[]>;
+  saveStudent(schoolId: string, s: StudentInput): Promise<string>;
+  listMemberships(schoolId: string, year: number): Promise<Membership[]>;
+  setMembership(schoolId: string, year: number, studentId: string, component: Component, unitId: string | null): Promise<void>;
+  setPosition(membershipId: string, position: string, rank: number): Promise<void>;
+  importStudents(schoolId: string, year: number, rows: ImportRow[]): Promise<ImportResult>;
+
+  // --- meetings
+  listMeetingSummaries(schoolId: string, year: number): Promise<MeetingSummary[]>;
+  listStudentAttendance(schoolId: string, year: number): Promise<StudentAttendanceSummary[]>;
+  studentAttendanceDetail(studentId: string, year: number): Promise<AttendanceDetail[]>;
+  getMeeting(id: string): Promise<Meeting>;
+  saveMeeting(schoolId: string, m: MeetingInput): Promise<string>;
+  deleteMeeting(id: string): Promise<void>;
+
+  // --- programmes (OPR)
+  listPrograms(schoolId: string, year: number): Promise<Program[]>;
+  saveProgram(schoolId: string, p: ProgramInput): Promise<string>;
+  deleteProgram(id: string): Promise<void>;
+
+  // --- media
+  uploadImage(schoolId: string, kind: ImageKind, blob: Blob): Promise<string>;
+  imageUrl(path: string): Promise<string>;
+
+  // --- lifecycle
+  promoteYear(schoolId: string, newYear: number): Promise<{ promoted: number; graduated: number }>;
+}
+
+/** Error with a user-facing Malay message. */
+export class AppError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+    this.name = 'AppError';
+  }
+}
+
+/** Maps PostgREST / Postgres error codes to messages a teacher understands. */
+export function toAppError(err: unknown): AppError {
+  if (err instanceof AppError) return err;
+  const e = err as { code?: string; message?: string; details?: string } | null;
+  const code = e?.code;
+  const msg = e?.message ?? String(err);
+  if (code === '23505') {
+    if (msg.includes('meeting_no')) return new AppError('Nombor perjumpaan ini sudah digunakan bagi unit ini.', code);
+    if (msg.includes('ic_no')) return new AppError('No. KP ini sudah didaftarkan untuk murid lain.', code);
+    return new AppError('Rekod yang sama sudah wujud.', code);
+  }
+  if (code === '42501') return new AppError(msg.includes('row-level security') ? 'Anda tiada kebenaran untuk tindakan ini.' : msg, code);
+  if (code === '23503') return new AppError('Data rujukan tidak sah atau telah dipadam.', code);
+  if (code === '23514' || code === '22023' || code === 'P0001' || code === 'P0002') return new AppError(msg, code);
+  if (/Failed to fetch|NetworkError|network/i.test(msg)) return new AppError('Tiada sambungan internet. Cuba lagi.', 'network');
+  return new AppError(msg || 'Ralat tidak dijangka.', code);
+}
