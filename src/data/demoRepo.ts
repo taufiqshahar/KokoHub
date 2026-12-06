@@ -13,6 +13,7 @@ import {
   coverageFor, subscriptionStatus, validateBillTo, type BillingPlan, type BillToInput, type Invoice,
   type PaymentMethod, type PlatformNotification, type PlatformSettings,
 } from '../domain/billing';
+import { validateReview, type UnitReview, type UnitReviewInput } from '../domain/annual';
 
 const KEY = 'kokohub-demo-v1';
 const USER_KEY = 'kokohub-demo-user';
@@ -395,6 +396,35 @@ export class DemoRepo implements Repo {
     if (!m) return;
     if (!(this.isStaff() || (m.status === 'draf' && this.canManageUnit(m.unitId)))) throw deny();
     this.mutate((db) => { db.meetings = db.meetings.filter((x) => x.id !== id); });
+  }
+
+  // ---- year-end -------------------------------------------------------------
+  async listUnitReviews(_s: string, year: number): Promise<UnitReview[]> {
+    await this.tick();
+    return clone((this.db.reviews ?? []).filter((r) => r.year === year));
+  }
+
+  /** Mirrors save_unit_review: advisor/staff only, only staff verify, verified is frozen for advisors. */
+  async saveUnitReview(_s: string, input: UnitReviewInput): Promise<string> {
+    if (!this.canManageUnit(input.unitId)) throw new AppError('Anda tiada kebenaran untuk unit ini.', '42501');
+    const staff = this.isStaff();
+    if (input.status === 'disahkan' && !staff) throw new AppError('Hanya PK atau Setiausaha Kokurikulum boleh mengesahkan laporan tahunan.', '42501');
+    const invalid = validateReview(input);
+    if (invalid) throw new AppError(invalid, '22023');
+    const prev = (this.db.reviews ?? []).find((r) => r.unitId === input.unitId && r.year === input.year);
+    if (prev?.status === 'disahkan' && !staff) throw new AppError('Laporan tahunan ini telah disahkan. Minta PK membukanya semula untuk dipinda.', '42501');
+    if (!prev) this.requireSubscription();
+    await this.tick();
+    const now = new Date().toISOString();
+    const row: UnitReview = {
+      ...input,
+      strengths: input.strengths.trim(), challenges: input.challenges.trim(), plans: input.plans.trim(),
+      id: prev?.id ?? uuid(),
+      verifiedAt: input.status === 'disahkan' ? (prev?.status === 'disahkan' ? prev.verifiedAt : now) : undefined,
+      updatedAt: now,
+    };
+    this.mutate((db) => { db.reviews = [...(db.reviews ?? []).filter((r) => r.id !== row.id), row]; });
+    return row.id;
   }
 
   // ---- programmes --------------------------------------------------------

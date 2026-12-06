@@ -19,6 +19,7 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
       { href: '#/laporan', label: 'Rekod Laporan', icon: 'list', match: (p) => p === '/laporan' },
       { href: '#/opr/baru', label: 'Isi OPR Program', icon: 'trophy', match: (p) => p === '/opr/baru' || p.endsWith('/edit') && p.startsWith('/opr') },
       { href: '#/opr', label: 'OPR & Pencapaian', icon: 'award', match: (p) => p === '/opr' },
+      { href: '#/laporan-tahunan', label: 'Laporan Tahunan', icon: 'file', match: (p) => p === '/laporan-tahunan' },
     ],
   },
   {

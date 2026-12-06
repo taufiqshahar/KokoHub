@@ -26,6 +26,9 @@ import { MeetingPrint } from './print/MeetingPrint';
 import { ProgramPrint } from './print/ProgramPrint';
 import { AttendanceSheetPrint } from './print/AttendanceSheetPrint';
 import { StudentPrint } from './print/StudentPrint';
+import { AnnualReportPrint } from './print/AnnualReportPrint';
+import { MembershipCardPrint } from './print/MembershipCardPrint';
+import { AnnualReports } from './pages/AnnualReports';
 
 const ACTIVE_KEY = 'kokohub-active-school';
 
@@ -119,6 +122,10 @@ function Routes({ email }: { email: string }) {
   ];
   const needsData = !data; // background reloads keep the current page mounted (no lost state)
 
+  // Query-driven print views (one unit or all; cards by class, unit or student).
+  if (path === '/laporan-tahunan/cetak') return needsData ? <Spinner /> : <AnnualReportPrint unit={query.get('unit') ?? 'semua'} />;
+  if (path === '/kad-keahlian/cetak') return needsData ? <Spinner /> : <MembershipCardPrint query={query} />;
+
   for (const [pattern, render] of printRoutes) {
     const params = match(pattern, path);
     if (params) return needsData ? <Spinner /> : render(params);
@@ -137,7 +144,8 @@ function Routes({ email }: { email: string }) {
   else if (path === '/opr/baru') page = <ProgramForm key="new" />;
   else if ((params = match('/opr/:id/edit', path))) page = <ProgramForm key={params.id} id={params.id} />;
   else if (path === '/opr') page = <ProgramList />;
-  else if (path === '/unit') page = <UnitProfile unitId={query.get('id') ?? undefined} />;
+  else if (path === '/unit') page = <UnitProfile unitId={query.get('id') ?? undefined} initialTab={query.get('tab') ?? undefined} />;
+  else if (path === '/laporan-tahunan') page = <AnnualReports />;
   else if (path === '/murid') page = <StudentsTeachers />;
   else if (path === '/import') page = <ImportStudents />;
   else if (path === '/profil-murid') page = <StudentProfile id={query.get('id') ?? undefined} />;

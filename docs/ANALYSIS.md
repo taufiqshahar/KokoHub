@@ -21,7 +21,7 @@
 | 9 | Profil Murid | Pentadbir | Kehadiran, jawatan, pencapaian, eksport PDF | ✅ |
 | 10 | Semakan Rekod Murid | Guru | Sahkan/tolak rekod luar murid | ⏳ fasa 2 |
 | 11 | Portal & Pendaftaran | Murid | Log masuk No. KP, pendaftaran unit kendiri dengan had | ⏳ fasa 2 (log masuk selamat) |
-| 12 | Laporan & Cetakan | Pentadbir | Laporan tahunan unit, analisis kelas, kad keahlian | ◐ analisis kelas ada; tahunan & kad → fasa 2 |
+| 12 | Laporan & Cetakan | Pentadbir | Laporan tahunan unit, analisis kelas, kad keahlian | ✅ analisis kelas, Laporan Tahunan Unit (aliran semakan & pengesahan PK), Kad Keahlian |
 | 13 | e-Fail Dokumen | Pentadbir | Minit, takwim, AJK mengikut unit | ⏳ fasa 2 |
 | 14 | Persediaan Sistem | Pentadbir | Senarai semak, import IDME/Excel | ✅ (onboarding + import) |
 | 15 | Tetapan | Pentadbir | Profil sekolah, kata laluan, Telegram, naik tahun, arkib | ✅ (tanpa kata laluan kongsi) |
@@ -108,7 +108,7 @@ Pelayar (React SPA, statik)
 | Keutamaan | Fungsi | Nilai | Usaha |
 |:--:|--------|-------|:--:|
 | 1 | ✅ **Pengebilan** — siap: langganan 1/3 tahun, Billplz (FPX/DuitNow), sebut harga LO, konsol operator. Lihat [`BILLING.md`](BILLING.md) | Hasil berulang, hapus semakan slip manual | S |
-| 2 | **Laporan Tahunan Unit + Kad Keahlian** (cetakan A4) | Permintaan musim akhir tahun, sebab kuat untuk beli | S |
+| 2 | ✅ **Laporan Tahunan Unit + Kad Keahlian** — siap: data dijana automatik daripada rekod, ulasan guru penasihat (draf → dihantar → disahkan PK), senarai semak kelengkapan, cetak satu/semua unit, kad saiz ID-1 (10 per A4) ikut kelas/unit/murid | Permintaan musim akhir tahun, sebab kuat untuk beli | S |
 | 3 | **Sijil** (penyertaan/pencapaian, QR pengesahan) | Ciri jualan yang kelihatan | S |
 | 4 | **Portal Murid** (log masuk selamat: kod sekali guna/QR dari guru, **bukan** No. KP) + pendaftaran unit dengan had keahlian | Kurangkan kerja guru di awal tahun | M |
 | 5 | **Semakan rekod luar murid** (sahkan/tolak/kembalikan) | Lengkapkan profil PAJSK | M |

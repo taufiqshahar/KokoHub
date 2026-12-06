@@ -4,6 +4,7 @@ import type {
   ProgramInput, Role, School, Student, StudentAttendanceSummary, Teacher, Unit, UnitAdvisor,
 } from '../domain/types';
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
+import type { UnitReview, UnitReviewInput } from '../domain/annual';
 import {
   AppError, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
   type Repo, type StudentInput, type TeacherInput, type UnitInput,
@@ -345,6 +346,23 @@ export class SupabaseRepo implements Repo {
   async deleteMeeting(id: string): Promise<void> {
     const rows = (await run(this.db.from('meetings').delete().eq('id', id).select('id'))) as Row[];
     if (rows.length === 0) throw toAppError({ code: '42501', message: 'row-level security' });
+  }
+
+  // ---- year-end -------------------------------------------------------------
+  async listUnitReviews(schoolId: string, year: number): Promise<UnitReview[]> {
+    const rows = await run(this.db.from('unit_annual_reviews')
+      .select('id, unit_id, year, strengths, challenges, plans, status, verified_at, updated_at')
+      .eq('school_id', schoolId).eq('year', year));
+    return (rows as Row[]).map((r) => ({
+      id: r.id, unitId: r.unit_id, year: r.year, strengths: r.strengths, challenges: r.challenges, plans: r.plans,
+      status: r.status, verifiedAt: und(r.verified_at), updatedAt: r.updated_at,
+    }));
+  }
+
+  async saveUnitReview(_schoolId: string, r: UnitReviewInput): Promise<string> {
+    return (await run(this.db.rpc('save_unit_review', {
+      p_unit: r.unitId, p_year: r.year, p_strengths: r.strengths, p_challenges: r.challenges, p_plans: r.plans, p_status: r.status,
+    }))) as string;
   }
 
   // ---- programmes --------------------------------------------------------

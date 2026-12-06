@@ -4,6 +4,7 @@ import type {
 } from '../domain/types';
 import { positionRank } from '../domain/constants';
 import type { BillingPlan, Invoice, PlatformNotification, PlatformSettings } from '../domain/billing';
+import type { UnitReview } from '../domain/annual';
 
 export const DEMO_DB_VERSION = 2;
 
@@ -38,6 +39,7 @@ export interface DemoDB {
   invoiceSeq: number;
   /** Optional so demo data saved before this field existed still loads. */
   notifications?: PlatformNotification[];
+  reviews?: UnitReview[];
 }
 
 export const DEMO_USERS = {
@@ -253,5 +255,12 @@ export function buildDemoDB(year = 2026): DemoDB {
     ],
     teachers, units, advisors, students, memberships, meetings, programs,
     invoices: [], invoiceSeq: 0,
+    // One verified review so the year-end screens show every state in the demo.
+    reviews: [{
+      id: id('r'), unitId: catur.id, year, status: 'disahkan', verifiedAt: '2026-10-20T03:00:00.000Z', updatedAt: '2026-10-20T03:00:00.000Z',
+      strengths: 'Ahli berdisiplin dan hadir latihan secara konsisten. Pasukan merangkul johan individu peringkat daerah.',
+      challenges: 'Bilangan set catur dan jam catur tidak mencukupi untuk latihan serentak.',
+      plans: 'Memohon peruntukan 10 set jam catur dan mengadakan kejohanan dalaman setiap penggal sebagai saringan.',
+    }],
   };
 }

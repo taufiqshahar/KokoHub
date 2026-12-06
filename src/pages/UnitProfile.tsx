@@ -9,17 +9,19 @@ import { Badge, Button, Card, Empty, Field, Input, LinkButton, Modal, PageHeader
 import { HBarList } from '../ui/charts';
 import { Icon } from '../ui/Icon';
 import { navigate } from '../lib/router';
+import { AnnualReviewPanel } from './AnnualReviewPanel';
 
-type Tab = 'ringkasan' | 'ahli' | 'carta' | 'laporan' | 'guru';
+type Tab = 'ringkasan' | 'ahli' | 'carta' | 'laporan' | 'guru' | 'tahunan';
+const TABS: readonly Tab[] = ['ringkasan', 'ahli', 'carta', 'laporan', 'guru', 'tahunan'];
 
-export function UnitProfile({ unitId }: { unitId?: string }) {
+export function UnitProfile({ unitId, initialTab }: { unitId?: string; initialTab?: string }) {
   const { data, year, studentById, teacherById, canManageUnit, isStaff, school, reload, myUnitIds } = useSchool();
   const d = data!;
   const toast = useToast();
   const firstUnit = unitId ?? [...myUnitIds][0] ?? d.units[0]?.id;
   const unit = d.units.find((u) => u.id === firstUnit);
   const comp: Component = unit?.component ?? 'PBB';
-  const [tab, setTab] = useState<Tab>('ringkasan');
+  const [tab, setTab] = useState<Tab>(TABS.includes(initialTab as Tab) ? (initialTab as Tab) : 'ringkasan');
   const [editAdvisors, setEditAdvisors] = useState<string[] | null>(null);
   const [newUnit, setNewUnit] = useState<{ name: string; component: Component } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -134,9 +136,12 @@ export function UnitProfile({ unitId }: { unitId?: string }) {
             { value: 'carta', label: 'Carta Organisasi', count: officers.length },
             { value: 'laporan', label: 'Laporan', count: meetings.length },
             { value: 'guru', label: 'Guru Penasihat', count: advisors.length },
+            { value: 'tahunan', label: `Laporan Tahunan ${year}` },
           ]} />
         </div>
         <div className="card-body">
+          {tab === 'tahunan' && <AnnualReviewPanel key={unit.id} unit={unit} />}
+
           {tab === 'ringkasan' && (
             meetings.length ? (
               <HBarList items={meetings.map((m) => ({ label: `Kali ke-${m.meetingNo} · ${formatDateShort(m.date)}`, sub: m.objective, value: m.total ? (m.present / m.total) * 100 : null, color: meta.color }))} />
@@ -146,6 +151,9 @@ export function UnitProfile({ unitId }: { unitId?: string }) {
           {tab === 'ahli' && (
             members.length ? (
               <div className="table-wrap">
+                <div className="row" style={{ justifyContent: 'flex-end', padding: '0 0 10px' }}>
+                  <LinkButton href={`#/kad-keahlian/cetak?unit=${unit.id}`} icon="printer">Cetak kad keahlian ({members.length})</LinkButton>
+                </div>
                 <table className="table">
                   <thead><tr><th>#</th><th>Nama</th><th>Kelas</th><th>Jawatan</th><th>Kehadiran</th></tr></thead>
                   <tbody>

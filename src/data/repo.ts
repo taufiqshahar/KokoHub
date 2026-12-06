@@ -7,6 +7,7 @@ import type {
   Program, ProgramInput, Role, School, SchoolLevel, Student, StudentAttendanceSummary, Teacher, Unit,
   UnitAdvisor,
 } from '../domain/types';
+import type { UnitReview, UnitReviewInput } from '../domain/annual';
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 
 export interface AuthUser {
@@ -94,6 +95,11 @@ export interface Repo {
   listPrograms(schoolId: string, year: number): Promise<Program[]>;
   saveProgram(schoolId: string, p: ProgramInput): Promise<string>;
   deleteProgram(id: string): Promise<void>;
+
+  // --- year-end (Laporan Tahunan Unit)
+  listUnitReviews(schoolId: string, year: number): Promise<UnitReview[]>;
+  /** Upsert; advisors draft/submit, only staff verify (enforced server-side). */
+  saveUnitReview(schoolId: string, r: UnitReviewInput): Promise<string>;
 
   // --- media
   uploadImage(schoolId: string, kind: ImageKind, blob: Blob): Promise<string>;

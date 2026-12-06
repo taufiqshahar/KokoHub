@@ -15,17 +15,34 @@ interface StudentDraft {
 }
 
 export function StudentsTeachers() {
-  const { isStaff } = useSchool();
+  const { isStaff, data } = useSchool();
   const [tab, setTab] = useState<Tab>('murid');
+  const [cardClass, setCardClass] = useState<string | null>(null);
+  const classes = useMemo(() => [...new Set((data?.students ?? []).filter((s) => s.status === 'aktif').map((s) => s.className))]
+    .sort((a, b) => a.localeCompare(b, 'ms', { numeric: true })), [data]);
   if (!isStaff) return <Empty icon="shield" title="Modul ini untuk pentadbir sahaja" />;
   return (
     <div className="stack">
       <PageHeader title="Urus Murid & Guru" subtitle="Pendaftaran, kemas kini, pertukaran unit dan jemputan guru"
-        actions={<LinkButton href="#/import" variant="secondary" icon="upload">Import dari IDME / Excel</LinkButton>} />
+        actions={<>
+          <Button variant="secondary" icon="printer" onClick={() => setCardClass(classes[0] ?? '')} disabled={!classes.length}>Kad keahlian</Button>
+          <LinkButton href="#/import" variant="secondary" icon="upload">Import dari IDME / Excel</LinkButton>
+        </>} />
       <Card pad={false}><div style={{ padding: '0 12px' }}>
         <Tabs value={tab} onChange={setTab} tabs={[{ value: 'murid', label: 'Murid' }, { value: 'guru', label: 'Guru' }]} />
       </div></Card>
       {tab === 'murid' ? <StudentsTab /> : <TeachersTab />}
+      {cardClass !== null && (
+        <Modal title="Cetak kad keahlian" onClose={() => setCardClass(null)}
+          footer={<><Button variant="ghost" onClick={() => setCardClass(null)}>Batal</Button>
+            <LinkButton href={`#/kad-keahlian/cetak?kelas=${encodeURIComponent(cardClass)}`} variant="primary" icon="printer">Cetak</LinkButton></>}>
+          <Field label="Kelas" hint="Satu kad bagi setiap murid aktif: unit beruniform, kelab, sukan dan rumah sukan. 10 kad bagi setiap A4.">{(id) => (
+            <select id={id} className="input" value={cardClass} onChange={(e) => setCardClass(e.target.value)}>
+              {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          )}</Field>
+        </Modal>
+      )}
     </div>
   );
 }

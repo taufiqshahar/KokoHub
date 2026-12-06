@@ -8,6 +8,7 @@ Fungsi teras:
 - Dashboard pemantauan.
 - Profil unit dan profil murid.
 - Import murid dari IDME/Excel.
+- Laporan Tahunan Unit (ulasan guru penasihat, pengesahan PK, cetak satu atau semua unit) dan Kad Keahlian murid.
 - Naik tahun dan arkib.
 
 Analisis reka bentuk, perbandingan dengan sistem asal dan pelan fasa 2: [`docs/ANALYSIS.md`](docs/ANALYSIS.md).
@@ -39,6 +40,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261206000000_harden_schools.sql
    supabase/migrations/20261206000001_billing.sql
    supabase/migrations/20261206000002_billing_notifications.sql
+   supabase/migrations/20261207000000_unit_annual_reviews.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:
@@ -81,7 +83,7 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 | `npm run build` | Semakan jenis + build produksi |
 | `npm run typecheck` | Semakan jenis TypeScript |
 | `npm test` | Ujian unit domain (Vitest) |
-| `npm run test:db` | Ujian RLS/RPC/pengebilan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
+| `npm run test:db` | Ujian RLS/RPC/pengebilan/laporan tahunan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
 | `npm run test:functions` | Ujian Edge Functions pembayaran & e-mel (Deno, dimuat turun automatik melalui `npx`) |
 
 ## Struktur
@@ -97,7 +99,7 @@ src/
 supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
-  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21)
+  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23)
 ```
 
 ## Nota keselamatan
