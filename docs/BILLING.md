@@ -61,8 +61,8 @@ Pelayar ◄── redirect ── #/langganan/bayar/:id → tunggu status 'paid'
 
 | Suite | Bilangan | Arahan |
 |-------|----------|--------|
-| SQL: RLS + pengebilan | 77 | `npm run test:db` |
-| Edge Functions (Deno) | 13 | `npm run test:functions` |
+| SQL: RLS + pengebilan + e-mel | 98 | `npm run test:db` |
+| Edge Functions (Deno) | 25 | `npm run test:functions` |
 | Domain (Vitest) | 27 | `npm test` |
 
 ## Persediaan (sekali sahaja)
@@ -129,9 +129,87 @@ Rekonsiliasi bulanan: bandingkan jumlah `billing_invoices` berstatus `paid` bagi
 - **SST.** Cukai perkhidmatan bergantung pada status pendaftaran syarikat. Lajur `tax_rate` sudah disediakan. Tetapkan nilainya pada pelan, dan harga dipaparkan termasuk cukai.
 - **Penyalahgunaan percubaan.** Seorang pengguna boleh mendaftar hingga 3 sekolah, dan kod sekolah KPM adalah unik. Jika penyalahgunaan berlaku, jadikan kod sekolah wajib semasa pendaftaran.
 
+## E-mel peringatan & resit
+
+### Bila e-mel dihantar
+
+Kitaran peringatan bermula semula setiap kali tarikh tamat langganan berubah.
+
+| Bila | Jenis | Kepada |
+|------|-------|--------|
+| 14, 7, 1 hari sebelum tamat | Peringatan (teks berbeza untuk percubaan) | Setiausaha (admin) + PK |
+| Hari tamat | Tamat, 14 hari tempoh tangguh bermula | Setiausaha + PK |
+| 7 hari sebelum laporan baharu dikunci | Amaran akhir | Setiausaha + PK |
+| Hari dikunci | Penghantaran dikunci, data selamat | Setiausaha + PK |
+| Sebaik bayaran diterima (FPX atau disahkan operator) | Resit dengan pautan cetak | Pembayar + Setiausaha + PK |
+
+Kandungan e-mel direka untuk menukarkan peringatan kepada bayaran:
+- **Tarikh akhir yang jelas.**
+- **Bukti nilai**, contohnya "guru anda telah merekod 42 laporan dan 6 OPR tahun ini".
+- **Jaminan tiada hari hilang** jika bayar awal.
+- **Laluan LO** untuk sekolah yang tidak boleh bayar dalam talian.
+
+### Peraturan
+
+- **Sekali sahaja:** setiap peringatan dihantar sekali bagi setiap tarikh tamat (`dedupe_key` unik).
+- **Waktu pejabat:** peringatan hanya dihantar 08:00–19:59 waktu Malaysia. Resit dihantar serta-merta.
+- **Tiada backlog:** jika larian terlepas, hanya peringatan yang relevan sekarang dihantar.
+- **Peringatan basi dilangkau:** jika sekolah sudah memperbaharui sebelum e-mel dihantar, peringatan itu tidak dihantar.
+- **Cubaan semula:** penghantaran yang gagal dicuba semula dengan selang 15 min × bilangan cubaan, maksimum 5 cubaan. Selepas itu ia kelihatan dalam Konsol Platform → tab **E-mel**.
+- **Tiada e-mel berganda:** dua larian serentak tidak menghantar e-mel yang sama (`FOR UPDATE SKIP LOCKED`). Resend `Idempotency-Key` pula menghalang penghantaran berganda selepas timeout.
+
+### Persediaan
+
+1. **Resend** (https://resend.com):
+   - Tambah dan **sahkan domain** anda dengan rekod DNS SPF dan DKIM. Tambah juga rekod DMARC.
+   - Tanpa langkah ini, e-mel ke Gmail dan DELIMa akan masuk spam.
+   - Cipta API key dengan kebenaran *Sending access* sahaja.
+   - Pembekal lain (Postmark, SES) boleh digunakan dengan menukar satu fungsi, `sendViaResend`.
+
+2. **Deploy dan secrets:**
+   ```bash
+   supabase functions deploy billing-notify --no-verify-jwt
+   supabase secrets set \
+     RESEND_API_KEY=re_... \
+     EMAIL_FROM='KokoHub <bil@domain-anda.my>' \
+     EMAIL_REPLY_TO=sokongan@domain-anda.my \
+     CRON_SECRET=$(openssl rand -hex 32)
+   ```
+   Simpan nilai `CRON_SECRET` itu kerana ia diperlukan dalam langkah 3. `APP_URL` sudah ditetapkan semasa persediaan Billplz.
+
+3. **Jadual (pg_cron, setiap 15 minit).**
+   - Aktifkan extension **pg_cron** dan **pg_net** di *Database → Extensions*.
+   - Kemudian jalankan dalam SQL Editor:
+   ```sql
+   select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
+   select vault.create_secret('<nilai CRON_SECRET>', 'cron_secret');
+
+   select cron.schedule('kokohub-billing-notify', '*/15 * * * *', $$
+     select net.http_post(
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url')
+              || '/functions/v1/billing-notify',
+       headers := jsonb_build_object(
+         'Content-Type', 'application/json',
+         'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')),
+       body := '{}'::jsonb,
+       timeout_milliseconds := 60000);
+   $$);
+   ```
+   Rahsia disimpan dalam Vault, bukan dalam teks jadual.
+
+4. **Uji:**
+   - Set `plan_expires_at` sekolah ujian kepada `now() + interval '6 days'`.
+   - Tunggu satu larian (atau panggil fungsi itu secara manual dengan header `x-cron-secret`).
+   - Semak `select kind, status, last_error from billing_notifications order by created_at desc;`
+
+### Pemantauan
+
+- Konsol Platform → **E-mel**: status setiap e-mel, bilangan cubaan dan ralat terakhir.
+- `select * from cron.job_run_details order by start_time desc limit 20;` menunjukkan sama ada jadual berjalan.
+- `status = 'skipped'` dengan ralat "Tiada e-mel pentadbir" bermaksud sekolah itu tiada e-mel admin/PK yang sah. Hubungi sekolah tersebut.
+
 ## Selepas ini (pengebilan)
 
-- E-mel peringatan automatik: 14, 7 dan 1 hari sebelum tamat, serta semasa tempoh tangguh. Ini pemacu utama kadar pembaharuan.
-- Resit dihantar melalui e-mel selepas webhook `applied`.
 - Kupon / diskaun duta (program rujukan guru).
 - Pelan Pro apabila PAJSK, sijil dan portal murid siap.
+- Laporan hasil bulanan (MRR / kadar pembaharuan) dalam Konsol Platform.

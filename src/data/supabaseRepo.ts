@@ -3,7 +3,7 @@ import type {
   Component, ImportRow, Meeting, MeetingInput, MeetingSummary, Membership, MySchool, Program,
   ProgramInput, Role, School, Student, StudentAttendanceSummary, Teacher, Unit, UnitAdvisor,
 } from '../domain/types';
-import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformSettings } from '../domain/billing';
+import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 import {
   AppError, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
   type Repo, type StudentInput, type TeacherInput, type UnitInput,
@@ -475,5 +475,15 @@ export class SupabaseRepo implements Repo {
 
   async platformMarkPaid(invoiceId: string, reference: string, paidAt?: string): Promise<void> {
     await run(this.db.rpc('platform_mark_paid', { p_invoice: invoiceId, p_reference: reference, p_paid_at: paidAt ?? null }));
+  }
+
+  async platformNotifications(): Promise<PlatformNotification[]> {
+    const rows = await run(this.db.from('billing_notifications')
+      .select('id, kind, recipients, status, attempts, last_error, created_at, sent_at, schools(name)')
+      .order('created_at', { ascending: false }).limit(300));
+    return (rows as Row[]).map((r) => ({
+      id: r.id, schoolName: r.schools?.name ?? '—', kind: r.kind, recipients: r.recipients ?? [], status: r.status,
+      attempts: r.attempts, lastError: und(r.last_error), createdAt: r.created_at, sentAt: und(r.sent_at),
+    }));
   }
 }

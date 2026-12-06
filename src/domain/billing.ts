@@ -170,3 +170,37 @@ export function coverageFor(currentExpiry: string | undefined, periodMonths: num
   const start = new Date(Math.max(now.getTime(), currentExpiry ? new Date(currentExpiry).getTime() : 0)).toISOString();
   return { start, end: addMonths(start, periodMonths) };
 }
+
+// ---- e-mail outbox (operator view) ----------------------------------------
+export type NotificationKind = 'expiry_14' | 'expiry_7' | 'expiry_1' | 'expired' | 'lock_7' | 'locked' | 'payment_receipt';
+export type NotificationStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'skipped';
+
+export interface PlatformNotification {
+  id: string;
+  schoolName: string;
+  kind: NotificationKind;
+  recipients: string[];
+  status: NotificationStatus;
+  attempts: number;
+  lastError?: string;
+  createdAt: string;
+  sentAt?: string;
+}
+
+export const NOTIFICATION_LABEL: Record<NotificationKind, string> = {
+  expiry_14: 'Peringatan 14 hari',
+  expiry_7: 'Peringatan 7 hari',
+  expiry_1: 'Peringatan 1 hari',
+  expired: 'Tamat (tempoh tangguh)',
+  lock_7: '7 hari sebelum dikunci',
+  locked: 'Dikunci',
+  payment_receipt: 'Resit bayaran',
+};
+
+export const NOTIFICATION_STATUS: Record<NotificationStatus, { text: string; color: string }> = {
+  pending: { text: 'Menunggu', color: '#64748b' },
+  sending: { text: 'Dihantar…', color: '#2563eb' },
+  sent: { text: 'Dihantar', color: '#059669' },
+  failed: { text: 'Gagal', color: '#dc2626' },
+  skipped: { text: 'Dilangkau', color: '#d97706' },
+};

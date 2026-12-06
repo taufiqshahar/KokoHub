@@ -116,6 +116,7 @@ export function Billing() {
         <p className="hint" style={{ marginTop: 0 }}>
           Bayar awal tidak merugikan — tempoh baharu bermula <b>selepas</b> tarikh tamat semasa.
           Sekolah yang memerlukan Pesanan Tempatan (LO) boleh menjana sebut harga dahulu.
+          Peringatan e-mel dihantar kepada Setiausaha & PK 14, 7 dan 1 hari sebelum tamat; resit dihantar sebaik bayaran diterima.
         </p>
         <div className="plans">
           {plans.map((p) => {

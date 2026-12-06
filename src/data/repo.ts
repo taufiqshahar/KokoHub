@@ -7,7 +7,7 @@ import type {
   Program, ProgramInput, Role, School, SchoolLevel, Student, StudentAttendanceSummary, Teacher, Unit,
   UnitAdvisor,
 } from '../domain/types';
-import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformSettings } from '../domain/billing';
+import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 
 export interface AuthUser {
   id: string;
@@ -117,6 +117,8 @@ export interface Repo {
   isPlatformAdmin(): Promise<boolean>;
   platformInvoices(): Promise<PlatformInvoice[]>;
   platformMarkPaid(invoiceId: string, reference: string, paidAt?: string): Promise<void>;
+  /** Recent billing e-mails (reminders, receipts) and their delivery status. */
+  platformNotifications(): Promise<PlatformNotification[]>;
 }
 
 /** Error with a user-facing Malay message. */

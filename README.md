@@ -38,6 +38,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261205000004_storage.sql
    supabase/migrations/20261206000000_harden_schools.sql
    supabase/migrations/20261206000001_billing.sql
+   supabase/migrations/20261206000002_billing_notifications.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:
@@ -51,7 +52,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    VITE_SUPABASE_ANON_KEY=<anon / publishable key>
    ```
    Kunci anon selamat didedahkan kepada pelayar kerana semua akses dikawal oleh RLS. **Jangan** sekali-kali letak kunci `service_role` di frontend.
-5. Untuk menerima bayaran, ikut [`docs/BILLING.md`](docs/BILLING.md): Billplz, Edge Functions dan butiran penjual.
+5. Untuk menerima bayaran dan menghantar e-mel peringatan, ikut [`docs/BILLING.md`](docs/BILLING.md): Billplz, Resend, pg_cron dan butiran penjual.
 6. `npm run build`. Folder `dist/` ialah laman statik dan boleh dihoskan di Netlify, Vercel, Cloudflare Pages atau Firebase Hosting.
 
 ### Aliran pengguna
@@ -81,7 +82,7 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 | `npm run typecheck` | Semakan jenis TypeScript |
 | `npm test` | Ujian unit domain (Vitest) |
 | `npm run test:db` | Ujian RLS/RPC/pengebilan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
-| `npm run test:functions` | Ujian Edge Functions pembayaran (Deno, dimuat turun automatik melalui `npx`) |
+| `npm run test:functions` | Ujian Edge Functions pembayaran & e-mel (Deno, dimuat turun automatik melalui `npx`) |
 
 ## Struktur
 
@@ -95,8 +96,8 @@ src/
   lib/      router hash, pemprosesan imej, CSV
 supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
-  functions/   Edge Functions Billplz (checkout + webhook) + ujian Deno
-  tests/       ujian SQL: RLS (37) + pengebilan (40)
+  functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
+  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21)
 ```
 
 ## Nota keselamatan

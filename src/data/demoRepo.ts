@@ -11,7 +11,7 @@ import {
 import { buildDemoDB, DEMO_DB_VERSION, DEMO_PLANS, DEMO_SELLER, DEMO_USERS, type DemoDB } from './seed';
 import {
   coverageFor, subscriptionStatus, validateBillTo, type BillingPlan, type BillToInput, type Invoice,
-  type PaymentMethod, type PlatformSettings,
+  type PaymentMethod, type PlatformNotification, type PlatformSettings,
 } from '../domain/billing';
 
 const KEY = 'kokohub-demo-v1';
@@ -483,6 +483,12 @@ export class DemoRepo implements Repo {
     });
     db.school.plan = inv.tier as typeof db.school.plan;
     db.school.planExpiresAt = cov.end;
+    // Mirrors the receipt trigger; the demo never sends real e-mail.
+    (db.notifications ??= []).push({
+      id: uuid(), schoolName: db.school.name, kind: 'payment_receipt',
+      recipients: [inv.billToEmail], status: 'skipped', attempts: 0,
+      lastError: 'Mod demo: e-mel tidak dihantar', createdAt: new Date().toISOString(),
+    });
   }
 
   async listPlans(): Promise<BillingPlan[]> {
@@ -582,5 +588,11 @@ export class DemoRepo implements Repo {
     if (reference.trim().length < 3) throw new AppError('Rujukan bayaran (cth. no. transaksi bank) diperlukan.', '22023');
     await this.tick();
     this.mutate((db) => this.applyPayment(db, this.findInvoice(db, invoiceId), reference.trim(), paidAt));
+  }
+
+  async platformNotifications(): Promise<PlatformNotification[]> {
+    if (!this.isOperator()) throw deny();
+    await this.tick();
+    return clone(this.db.notifications ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 }

@@ -3,12 +3,15 @@
 // (platform_admins); this page only hides itself from everyone else.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { repo, type PlatformInvoice } from '../data';
-import { formatRM, INVOICE_LABEL, invoiceDisplay } from '../domain/billing';
+import {
+  formatRM, INVOICE_LABEL, invoiceDisplay, NOTIFICATION_LABEL, NOTIFICATION_STATUS, type PlatformNotification,
+} from '../domain/billing';
 import { formatDateShort, todayISO } from '../domain/format';
-import { Badge, Button, Card, Empty, Field, Input, LinkButton, Modal, PageHeader, Segmented, Spinner, errMsg, useToast } from '../ui/kit';
+import { Badge, Button, Card, Empty, Field, Input, LinkButton, Modal, PageHeader, Segmented, Spinner, Tabs, errMsg, useToast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
 type Filter = 'open' | 'all';
+type Tab = 'invois' | 'emel';
 const day = (iso?: string) => (iso ? formatDateShort(iso.slice(0, 10)) : '—');
 
 export function PlatformConsole() {
@@ -19,13 +22,19 @@ export function PlatformConsole() {
   const [filter, setFilter] = useState<Filter>('open');
   const [marking, setMarking] = useState<PlatformInvoice | null>(null);
   const [q, setQ] = useState('');
+  const [tab, setTab] = useState<Tab>('invois');
+  const [mails, setMails] = useState<PlatformNotification[]>([]);
 
   const load = useCallback(async () => {
     try {
       setError(null);
       const ok = await repo.isPlatformAdmin();
       setAllowed(ok);
-      if (ok) setRows(await repo.platformInvoices());
+      if (ok) {
+        const [inv, n] = await Promise.all([repo.platformInvoices(), repo.platformNotifications()]);
+        setRows(inv);
+        setMails(n);
+      }
     } catch (e) {
       setError(errMsg(e));
     }
@@ -64,7 +73,16 @@ export function PlatformConsole() {
           <Stat icon="alert" label="Lewat" value={String(stats.overdue)} sub="melepasi tarikh akhir" />
           <Stat icon="users" label="Sekolah berbayar" value={String(stats.schools)} sub="pernah membayar" />
         </div>
-        <Card
+        <Tabs<Tab>
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: 'invois', label: 'Invois', count: stats.openCount },
+            { value: 'emel', label: 'E-mel', count: mails.filter((m) => m.status === 'failed').length || undefined },
+          ]}
+        />
+        {tab === 'emel' && <MailLog mails={mails} />}
+        {tab === 'invois' && <Card
           title="Invois"
           icon="list"
           pad={false}
@@ -102,7 +120,7 @@ export function PlatformConsole() {
               </table>
             </div>
           )}
-        </Card>
+        </Card>}
       </div>
     );
   }
@@ -121,10 +139,42 @@ export function PlatformConsole() {
         <MarkPaidModal
           invoice={marking}
           onClose={() => setMarking(null)}
-          onDone={async () => { setMarking(null); toast('ok', 'Bayaran direkod. Langganan sekolah dilanjutkan.'); await load(); }}
+          onDone={async () => { setMarking(null); await load(); toast('ok', 'Bayaran direkod. Langganan sekolah dilanjutkan.'); }}
         />
       )}
     </div>
+  );
+}
+
+function MailLog({ mails }: { mails: PlatformNotification[] }) {
+  const failed = mails.filter((m) => m.status === 'failed').length;
+  return (
+    <Card title="E-mel pengebilan" icon="mail" pad={false}
+      actions={<small className="muted">Peringatan 14 / 7 / 1 hari, tempoh tangguh & resit · dihantar setiap 15 minit</small>}>
+      {failed > 0 && <p className="mail-alert"><Icon name="alert" size={16} /> {failed} e-mel gagal selepas cubaan semula. Semak ralat di bawah (domain pengirim, kunci API atau alamat penerima).</p>}
+      {mails.length === 0 ? <Empty icon="mail" title="Belum ada e-mel" /> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Masa</th><th>Sekolah</th><th>Jenis</th><th>Penerima</th><th>Status</th></tr></thead>
+            <tbody>
+              {mails.map((m) => (
+                <tr key={m.id}>
+                  <td className="nowrap">{day(m.createdAt)}</td>
+                  <td>{m.schoolName}</td>
+                  <td className="nowrap">{NOTIFICATION_LABEL[m.kind]}</td>
+                  <td><small>{m.recipients.join(', ') || '—'}</small></td>
+                  <td>
+                    <Badge color={NOTIFICATION_STATUS[m.status].color}>{NOTIFICATION_STATUS[m.status].text}</Badge>
+                    {m.attempts > 1 && <small className="muted"> · {m.attempts} cubaan</small>}
+                    {m.lastError && <small className="muted" style={{ display: 'block' }}>{m.lastError}</small>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }
 
