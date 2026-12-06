@@ -6,9 +6,13 @@ import type {
 } from '../domain/types';
 import {
   AppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type DemoPersona, type ImageKind,
-  type Member, type Repo, type StudentInput, type TeacherInput, type UnitInput,
+  type Member, type PlatformInvoice, type Repo, type StudentInput, type TeacherInput, type UnitInput,
 } from './repo';
-import { buildDemoDB, DEMO_USERS, type DemoDB } from './seed';
+import { buildDemoDB, DEMO_DB_VERSION, DEMO_PLANS, DEMO_SELLER, DEMO_USERS, type DemoDB } from './seed';
+import {
+  coverageFor, subscriptionStatus, validateBillTo, type BillingPlan, type BillToInput, type Invoice,
+  type PaymentMethod, type PlatformSettings,
+} from '../domain/billing';
 
 const KEY = 'kokohub-demo-v1';
 const USER_KEY = 'kokohub-demo-user';
@@ -30,7 +34,7 @@ export class DemoRepo implements Repo {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as DemoDB;
-        if (parsed.version === 1) return parsed;
+        if (parsed.version === DEMO_DB_VERSION) return parsed;
       }
     } catch { /* corrupted — reseed */ }
     const fresh = buildDemoDB();
@@ -84,6 +88,13 @@ export class DemoRepo implements Repo {
 
   private requireStaff() {
     if (!this.isStaff()) throw deny();
+  }
+
+  /** Mirrors the KH402 trigger: no NEW reports/OPRs once the subscription is past grace. */
+  private requireSubscription() {
+    if (subscriptionStatus(this.db.school).state === 'expired') {
+      throw new AppError('Langganan sekolah telah tamat. Rekod sedia ada masih boleh dilihat dan dieksport; sila perbaharui langganan untuk menghantar laporan baharu.', 'subscription');
+    }
   }
 
   async currentUser(): Promise<AuthUser | null> {
@@ -358,6 +369,7 @@ export class DemoRepo implements Repo {
 
   async saveMeeting(_s: string, input: MeetingInput): Promise<string> {
     if (!this.canManageUnit(input.unitId)) throw deny();
+    if (!input.id) this.requireSubscription();
     await this.tick();
     return this.mutate((db) => {
       const dup = db.meetings.find((x) => x.id !== input.id && x.unitId === input.unitId && x.year === input.year && x.meetingNo === input.meetingNo);
@@ -393,6 +405,7 @@ export class DemoRepo implements Repo {
 
   async saveProgram(_s: string, input: ProgramInput): Promise<string> {
     if (!this.role()) throw deny();
+    if (!input.id) this.requireSubscription();
     await this.tick();
     return this.mutate((db) => {
       const achievers = input.achievements.flatMap((a) => a.studentIds);
@@ -446,5 +459,128 @@ export class DemoRepo implements Repo {
       db.school.currentYear = newYear;
       return { promoted, graduated };
     });
+  }
+
+  // ---- billing -----------------------------------------------------------
+  private isOperator() {
+    return new URLSearchParams(window.location.search).has('operator');
+  }
+
+  private findInvoice(db: DemoDB, id: string): Invoice {
+    const inv = db.invoices.find((i) => i.id === id);
+    const visible = inv && (this.isOperator() || (this.isStaff() && inv.schoolId === db.school.id));
+    if (!inv || !visible) throw new AppError('Invois tidak dijumpai.', 'P0002');
+    return inv;
+  }
+
+  /** Mirrors app.apply_invoice_payment (idempotent, extends from max(now, expiry)). */
+  private applyPayment(db: DemoDB, inv: Invoice, reference: string, paidAt?: string) {
+    if (inv.status === 'paid') return;
+    const cov = coverageFor(db.school.planExpiresAt, inv.periodMonths);
+    Object.assign(inv, {
+      status: 'paid', paidAt: paidAt ?? new Date().toISOString(), paymentReference: reference,
+      coverageStart: cov.start, coverageEnd: cov.end,
+    });
+    db.school.plan = inv.tier as typeof db.school.plan;
+    db.school.planExpiresAt = cov.end;
+  }
+
+  async listPlans(): Promise<BillingPlan[]> {
+    await this.tick();
+    return clone(DEMO_PLANS);
+  }
+
+  async listInvoices(_s: string): Promise<Invoice[]> {
+    this.requireStaff();
+    await this.tick();
+    return clone(this.db.invoices).sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
+  }
+
+  async getInvoice(id: string): Promise<Invoice> {
+    await this.tick();
+    return clone(this.findInvoice(this.db, id));
+  }
+
+  async createInvoice(_s: string, planCode: string, method: PaymentMethod, b: BillToInput): Promise<Invoice> {
+    if (this.role() !== 'admin') throw new AppError('Hanya pentadbir sekolah boleh mengeluarkan invois.', '42501');
+    const plan = DEMO_PLANS.find((p) => p.code === planCode);
+    if (!plan) throw new AppError('Pelan tidak sah.', '22023');
+    const err = Object.values(validateBillTo(b))[0];
+    if (err) throw new AppError(err, '23514');
+    await this.tick();
+    return this.mutate((db) => {
+      if (db.invoices.filter((i) => i.status === 'open').length >= 5) {
+        throw new AppError('Terdapat terlalu banyak invois belum dibayar. Batalkan invois lama dahulu.', '23514');
+      }
+      const now = new Date();
+      const tax = Math.round(plan.priceCents * plan.taxRate);
+      const inv: Invoice = {
+        id: uuid(), number: `KH-${now.getFullYear()}-${String(++db.invoiceSeq).padStart(6, '0')}`,
+        schoolId: db.school.id, planCode: plan.code, tier: plan.tier, periodMonths: plan.periodMonths,
+        description: `Langganan KokoHub — ${plan.name}`, subtotalCents: plan.priceCents, taxCents: tax,
+        totalCents: plan.priceCents + tax, currency: 'MYR', method, status: 'open',
+        billToName: b.name.trim().toUpperCase(), billToEmail: b.email.trim().toLowerCase(),
+        billToAddress: b.address?.trim() || undefined, buyerReference: b.reference?.trim() || undefined,
+        issuedAt: now.toISOString(),
+        dueAt: new Date(now.getTime() + (method === 'manual' ? 30 : 7) * 86_400_000).toISOString(),
+      };
+      db.invoices.push(inv);
+      return clone(inv);
+    });
+  }
+
+  async setInvoiceReference(id: string, reference: string): Promise<void> {
+    if (this.role() !== 'admin') throw deny();
+    await this.tick();
+    this.mutate((db) => {
+      const inv = this.findInvoice(db, id);
+      if (inv.status !== 'open') throw new AppError('Invois tidak dijumpai atau tidak boleh diubah.', 'P0002');
+      inv.buyerReference = reference.trim() || undefined;
+    });
+  }
+
+  async voidInvoice(id: string): Promise<void> {
+    if (this.role() !== 'admin') throw deny();
+    await this.tick();
+    this.mutate((db) => {
+      const inv = this.findInvoice(db, id);
+      if (inv.status !== 'open') throw new AppError('Invois tidak dijumpai atau sudah dibayar.', 'P0002');
+      inv.status = 'void';
+    });
+  }
+
+  /** Demo: no gateway — the payment is simulated instantly (no money moves). */
+  async startCheckout(invoiceId: string): Promise<string> {
+    if (this.role() !== 'admin') throw new AppError('Invois tidak dijumpai.', 'P0002');
+    await this.tick();
+    this.mutate((db) => {
+      const inv = this.findInvoice(db, invoiceId);
+      if (inv.status !== 'open') throw new AppError('Invois ini tidak lagi terbuka untuk bayaran.', '22023');
+      if (inv.method !== 'online') throw new AppError('Invois ini untuk bayaran manual (LO / pindahan bank).', '22023');
+      this.applyPayment(db, inv, `DEMO-FPX-${inv.number.slice(-6)}`);
+    });
+    return `${window.location.pathname}${window.location.search}#/langganan/bayar/${invoiceId}`;
+  }
+
+  async platformSettings(): Promise<PlatformSettings> {
+    return { ...DEMO_SELLER };
+  }
+
+  async isPlatformAdmin(): Promise<boolean> {
+    return this.isOperator();
+  }
+
+  async platformInvoices(): Promise<PlatformInvoice[]> {
+    if (!this.isOperator()) throw deny();
+    await this.tick();
+    return this.db.invoices.map((i) => ({ ...clone(i), schoolName: this.db.school.name }))
+      .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
+  }
+
+  async platformMarkPaid(invoiceId: string, reference: string, paidAt?: string): Promise<void> {
+    if (!this.isOperator()) throw new AppError('Hanya operator platform.', '42501');
+    if (reference.trim().length < 3) throw new AppError('Rujukan bayaran (cth. no. transaksi bank) diperlukan.', '22023');
+    await this.tick();
+    this.mutate((db) => this.applyPayment(db, this.findInvoice(db, invoiceId), reference.trim(), paidAt));
   }
 }

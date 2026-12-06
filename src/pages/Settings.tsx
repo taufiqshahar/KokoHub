@@ -4,13 +4,14 @@ import { useSchool } from '../state';
 import { ROLE_LABEL } from '../domain/constants';
 import { formatDateShort } from '../domain/format';
 import { prepareImage } from '../lib/image';
-import { Badge, Button, Card, Field, Input, PageHeader, Photo, errMsg, useToast } from '../ui/kit';
+import { Badge, Button, Card, Field, Input, LinkButton, PageHeader, Photo, errMsg, useToast } from '../ui/kit';
+import { SUBSCRIPTION_LABEL, subscriptionStatus } from '../domain/billing';
 import { Icon } from '../ui/Icon';
 
-const PLAN_LABEL = { trial: 'Percubaan', basic: 'Asas', pro: 'Pro', ppd: 'PPD / Daerah' } as const;
 
 export function Settings() {
-  const { school, role, isAdmin, refreshSchool, reload } = useSchool();
+  const { school, role, isAdmin, isStaff, refreshSchool, reload } = useSchool();
+  const sub = subscriptionStatus(school);
   const toast = useToast();
   const [f, setF] = useState({
     name: school.name, code: school.code ?? '', address: school.address ?? '', systemName: school.systemName,
@@ -97,12 +98,12 @@ export function Settings() {
             <Button variant="secondary" icon="refresh" disabled={!isAdmin} loading={busy === 'promote'} onClick={() => void promote()}>Naik tahun ke {school.currentYear + 1}</Button>
           </Card>
 
-          <Card title="Langganan" icon="award">
+          <Card title="Langganan" icon="award" actions={isStaff ? <LinkButton href="#/langganan" icon="chevron">Urus</LinkButton> : undefined}>
             <div className="spread">
-              <span>Pelan: <Badge color="#0f766e">{PLAN_LABEL[school.plan]}</Badge></span>
-              {school.planExpiresAt && <small className="muted">Tamat {formatDateShort(school.planExpiresAt.slice(0, 10))}</small>}
+              <span>Status: <Badge color={sub.state === 'expired' ? '#dc2626' : sub.state === 'grace' ? '#d97706' : '#0f766e'}>{SUBSCRIPTION_LABEL[sub.state]}</Badge></span>
+              {sub.expiresAt && <small className="muted">Tamat {formatDateShort(sub.expiresAt.slice(0, 10))}</small>}
             </div>
-            <p className="hint">Langganan tahunan per sekolah. Hubungi kami untuk pakej PPD (semua sekolah dalam daerah) dengan dashboard daerah.</p>
+            <p className="hint">Langganan tahunan per sekolah dengan pengguna tanpa had. Bayar dalam talian (FPX / DuitNow) atau melalui Pesanan Tempatan (LO).</p>
           </Card>
 
           <Card title="Keselamatan & privasi" icon="shield">

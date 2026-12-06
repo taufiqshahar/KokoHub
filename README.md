@@ -11,6 +11,7 @@ Fungsi teras:
 - Naik tahun dan arkib.
 
 Analisis reka bentuk, perbandingan dengan sistem asal dan pelan fasa 2: [`docs/ANALYSIS.md`](docs/ANALYSIS.md).
+Pengebilan (langganan, Billplz, sebut harga LO, konsol operator): [`docs/BILLING.md`](docs/BILLING.md).
 
 ## Mula pantas (mod demo, tanpa pelayan)
 
@@ -35,6 +36,8 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261205000002_security.sql
    supabase/migrations/20261205000003_rpc.sql
    supabase/migrations/20261205000004_storage.sql
+   supabase/migrations/20261206000000_harden_schools.sql
+   supabase/migrations/20261206000001_billing.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:
@@ -48,7 +51,8 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    VITE_SUPABASE_ANON_KEY=<anon / publishable key>
    ```
    Kunci anon selamat didedahkan kepada pelayar kerana semua akses dikawal oleh RLS. **Jangan** sekali-kali letak kunci `service_role` di frontend.
-5. `npm run build`. Folder `dist/` ialah laman statik dan boleh dihoskan di Netlify, Vercel, Cloudflare Pages atau Firebase Hosting.
+5. Untuk menerima bayaran, ikut [`docs/BILLING.md`](docs/BILLING.md): Billplz, Edge Functions dan butiran penjual.
+6. `npm run build`. Folder `dist/` ialah laman statik dan boleh dihoskan di Netlify, Vercel, Cloudflare Pages atau Firebase Hosting.
 
 ### Aliran pengguna
 
@@ -76,7 +80,8 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 | `npm run build` | Semakan jenis + build produksi |
 | `npm run typecheck` | Semakan jenis TypeScript |
 | `npm test` | Ujian unit domain (Vitest) |
-| `npm run test:db` | Ujian RLS/RPC terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
+| `npm run test:db` | Ujian RLS/RPC/pengebilan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
+| `npm run test:functions` | Ujian Edge Functions pembayaran (Deno, dimuat turun automatik melalui `npx`) |
 
 ## Struktur
 
@@ -89,8 +94,9 @@ src/
   ui/       kit komponen, ikon, carta SVG, layout
   lib/      router hash, pemprosesan imej, CSV
 supabase/
-  migrations/  skema, RLS, RPC, storan
-  tests/       ujian RLS (37 penegasan)
+  migrations/  skema, RLS, RPC, storan, pengebilan
+  functions/   Edge Functions Billplz (checkout + webhook) + ujian Deno
+  tests/       ujian SQL: RLS (37) + pengebilan (40)
 ```
 
 ## Nota keselamatan

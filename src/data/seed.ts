@@ -3,6 +3,25 @@ import type {
   Component, Meeting, Membership, Program, School, Student, Teacher, Unit, UnitAdvisor,
 } from '../domain/types';
 import { positionRank } from '../domain/constants';
+import type { BillingPlan, Invoice, PlatformSettings } from '../domain/billing';
+
+export const DEMO_DB_VERSION = 2;
+
+/** Same catalogue as the billing migration seed. */
+export const DEMO_PLANS: BillingPlan[] = [
+  { code: 'sekolah-1y', tier: 'basic', name: 'Sekolah · 1 tahun', description: 'Semua modul teras untuk seluruh sekolah, pengguna tanpa had.', periodMonths: 12, priceCents: 24900, taxRate: 0 },
+  { code: 'sekolah-3y', tier: 'basic', name: 'Sekolah · 3 tahun', description: 'Bayar sekali untuk 3 tahun — jimat RM148 berbanding bayaran tahunan.', periodMonths: 36, priceCents: 59900, taxRate: 0 },
+];
+
+export const DEMO_SELLER: PlatformSettings = {
+  sellerName: 'KokoHub (contoh penjual)',
+  sellerAddress: 'Alamat syarikat anda dipaparkan di sini',
+  sellerEmail: 'bil@contoh.kokohub.my',
+  bankName: 'Nama Bank',
+  bankAccountName: 'Nama Akaun Syarikat',
+  bankAccountNo: '0000 0000 0000',
+  invoiceNote: 'Mod demo — dokumen ini contoh sahaja dan bukan invois sah.',
+};
 
 export interface DemoDB {
   version: number;
@@ -15,6 +34,8 @@ export interface DemoDB {
   memberships: Membership[];
   meetings: Meeting[];
   programs: Program[];
+  invoices: Invoice[];
+  invoiceSeq: number;
 }
 
 export const DEMO_USERS = {
@@ -87,6 +108,8 @@ export function buildDemoDB(year = 2026): DemoDB {
     id: 'demo-school', name: 'SMK TAMAN ILMU', code: 'XEA0001', level: 'menengah',
     address: 'Jalan Pendidikan 1, 21000 Kuala Terengganu', state: 'Terengganu', currentYear: year,
     systemName: 'KokoHub', lowAttendanceThreshold: 50, plan: 'trial',
+    // Relative to "now" so the demo always shows a live trial countdown.
+    planExpiresAt: new Date(Date.now() + 23 * 86_400_000).toISOString(),
   };
 
   const teacherNames = [
@@ -221,11 +244,12 @@ export function buildDemoDB(year = 2026): DemoDB {
   ];
 
   return {
-    version: 1, school,
+    version: DEMO_DB_VERSION, school,
     members: [
       { userId: DEMO_USERS.admin.id, role: 'admin', teacherId: teachers[0]!.id },
       { userId: DEMO_USERS.teacher.id, role: 'teacher', teacherId: teachers[1]!.id },
     ],
     teachers, units, advisors, students, memberships, meetings, programs,
+    invoices: [], invoiceSeq: 0,
   };
 }

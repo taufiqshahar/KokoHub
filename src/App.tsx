@@ -17,6 +17,11 @@ import { StudentsTeachers } from './pages/StudentsTeachers';
 import { ImportStudents } from './pages/ImportStudents';
 import { StudentProfile } from './pages/StudentProfile';
 import { Settings } from './pages/Settings';
+import { Billing, PaymentReturn } from './pages/Billing';
+import { PlatformConsole } from './pages/PlatformConsole';
+import { InvoicePrint } from './print/InvoicePrint';
+import { resetPlatformAdminCache } from './lib/usePlatformAdmin';
+import { subscriptionStatus } from './domain/billing';
 import { MeetingPrint } from './print/MeetingPrint';
 import { ProgramPrint } from './print/ProgramPrint';
 import { AttendanceSheetPrint } from './print/AttendanceSheetPrint';
@@ -26,12 +31,21 @@ const ACTIVE_KEY = 'kokohub-active-school';
 
 export function App() {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
+  const { path, query } = useRoute();
   useEffect(() => {
     void repo.currentUser().then(setUser);
-    return repo.onAuthChange(setUser);
+    return repo.onAuthChange((u) => { resetPlatformAdminCache(); setUser(u); });
   }, []);
   if (user === undefined) return <Spinner />;
   if (!user) return <Login />;
+
+  // Routes that need a signed-in user but no school: the operator may belong to none.
+  if (path === '/platform') return <PlatformConsole />;
+  const inv = match('/cetak/invois/:id', path);
+  if (inv) {
+    const kind = query.get('jenis') === 'sebut-harga' ? 'sebut-harga' : 'invois';
+    return <InvoicePrint key={`${inv.id}-${kind}`} id={inv.id!} kind={kind} from={query.get('dari')} />;
+  }
   return <SchoolGate key={user.id} user={user} />;
 }
 
@@ -86,7 +100,15 @@ function SchoolGate({ user }: { user: AuthUser }) {
 
 function Routes({ email }: { email: string }) {
   const { path, query } = useRoute();
-  const { data, error, reload } = useSchool();
+  const { data, error, reload, school, isStaff } = useSchool();
+  // New reports/OPRs are refused by the database once expired; say so before anyone types a long form.
+  const locked = subscriptionStatus(school).state === 'expired';
+  const lockedPage = (
+    <Empty icon="shield" title="Langganan sekolah telah tamat">
+      Laporan dan OPR baharu tidak boleh dihantar sehingga langganan diperbaharui. Rekod sedia ada masih boleh dilihat, disunting dan dicetak.{' '}
+      {isStaff ? <a href="#/langganan">Perbaharui langganan</a> : 'Sila maklumkan Setiausaha Kokurikulum.'}
+    </Empty>
+  );
 
   // Print views render without the app chrome.
   const printRoutes: Array<[string, (p: Record<string, string>) => ReactElement]> = [
@@ -108,6 +130,7 @@ function Routes({ email }: { email: string }) {
     page = <Empty icon="alert" title="Gagal memuatkan data">{error} <Button variant="secondary" onClick={() => void reload()}>Cuba lagi</Button></Empty>;
   } else if (needsData) page = <Spinner />;
   else if (path === '/') page = <Dashboard />;
+  else if (locked && (path === '/laporan/baru' || path === '/opr/baru')) page = lockedPage;
   else if (path === '/laporan/baru') page = <MeetingForm key="new" unitId={query.get('unit') ?? undefined} />;
   else if ((params = match('/laporan/:id/edit', path))) page = <MeetingForm key={params.id} id={params.id} />;
   else if (path === '/laporan') page = <MeetingList />;
@@ -119,6 +142,8 @@ function Routes({ email }: { email: string }) {
   else if (path === '/import') page = <ImportStudents />;
   else if (path === '/profil-murid') page = <StudentProfile id={query.get('id') ?? undefined} />;
   else if (path === '/tetapan') page = <Settings />;
+  else if (path === '/langganan') page = <Billing />;
+  else if ((params = match('/langganan/bayar/:id', path))) page = <PaymentReturn key={params.id} id={params.id!} gatewaySaysPaid={query.get('billplz[paid]')} />;
   else page = <Empty icon="alert" title="Halaman tidak dijumpai"><a href="#/">Kembali ke Dashboard</a></Empty>;
 
   return <Layout path={path} email={email}>{page}</Layout>;

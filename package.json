@@ -2,7 +2,7 @@
   "name": "kokohub",
   "private": true,
   "version": "0.1.0",
-  "description": "KokoHub — sistem pengurusan & pelaporan kokurikulum sekolah (SaaS multi-sekolah)",
+  "description": "KokoHub \u2014 sistem pengurusan & pelaporan kokurikulum sekolah (SaaS multi-sekolah)",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:db": "bash supabase/tests/run.sh"
+    "test:db": "bash supabase/tests/run.sh",
+    "test:functions": "cd supabase/functions && npx -y deno@2 test --no-prompt"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Spins up a throw-away PostgreSQL, applies Supabase stubs + all migrations,
-# then runs the RLS test-suite. Needs PostgreSQL 15+ binaries on PATH or PG_BIN.
+# then runs every *_test.sql suite. Needs PostgreSQL 15+ binaries on PATH or PG_BIN.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -21,4 +21,8 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
   echo "→ applying $(basename "$f")"
   "${PSQL[@]}" -f "$f"
 done
-"${PSQL[@]}" -f "$HERE/10_rls_test.sql"
+"${PSQL[@]}" -f "$HERE/05_helpers.sql"
+for f in "$HERE"/[1-9]*_test.sql; do
+  echo "→ running $(basename "$f")"
+  "${PSQL[@]}" -f "$f"
+done

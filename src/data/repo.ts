@@ -7,6 +7,7 @@ import type {
   Program, ProgramInput, Role, School, SchoolLevel, Student, StudentAttendanceSummary, Teacher, Unit,
   UnitAdvisor,
 } from '../domain/types';
+import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformSettings } from '../domain/billing';
 
 export interface AuthUser {
   id: string;
@@ -44,6 +45,7 @@ export type UnitInput = Omit<Unit, 'id'> & { id?: string };
 export type StudentInput = Omit<Student, 'id'> & { id?: string };
 export type ImageKind = 'meetings' | 'programs' | 'students' | 'logo';
 export type DemoPersona = 'admin' | 'teacher';
+export type PlatformInvoice = Invoice & { schoolName: string };
 
 export interface Repo {
   readonly mode: 'demo' | 'supabase';
@@ -99,6 +101,22 @@ export interface Repo {
 
   // --- lifecycle
   promoteYear(schoolId: string, newYear: number): Promise<{ promoted: number; graduated: number }>;
+
+  // --- billing (school admin; prices and activation are server-side)
+  listPlans(): Promise<BillingPlan[]>;
+  listInvoices(schoolId: string): Promise<Invoice[]>;
+  getInvoice(id: string): Promise<Invoice>;
+  createInvoice(schoolId: string, planCode: string, method: PaymentMethod, billTo: BillToInput): Promise<Invoice>;
+  setInvoiceReference(id: string, reference: string): Promise<void>;
+  voidInvoice(id: string): Promise<void>;
+  /** Returns the payment page URL to redirect the browser to. */
+  startCheckout(invoiceId: string): Promise<string>;
+  platformSettings(): Promise<PlatformSettings>;
+
+  // --- platform operator (SaaS owner)
+  isPlatformAdmin(): Promise<boolean>;
+  platformInvoices(): Promise<PlatformInvoice[]>;
+  platformMarkPaid(invoiceId: string, reference: string, paidAt?: string): Promise<void>;
 }
 
 /** Error with a user-facing Malay message. */
@@ -122,6 +140,7 @@ export function toAppError(err: unknown): AppError {
   }
   if (code === '42501') return new AppError(msg.includes('row-level security') ? 'Anda tiada kebenaran untuk tindakan ini.' : msg, code);
   if (code === '23503') return new AppError('Data rujukan tidak sah atau telah dipadam.', code);
+  if (code === 'KH402') return new AppError(msg, 'subscription');
   if (code === '23514' || code === '22023' || code === 'P0001' || code === 'P0002') return new AppError(msg, code);
   if (/Failed to fetch|NetworkError|network/i.test(msg)) return new AppError('Tiada sambungan internet. Cuba lagi.', 'network');
   return new AppError(msg || 'Ralat tidak dijangka.', code);

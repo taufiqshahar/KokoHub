@@ -6,7 +6,7 @@ import { Icon } from '../ui/Icon';
 import { todayISO, formatDateShort } from '../domain/format';
 
 /** Screen wrapper for A4 sheets: toolbar + preview; toolbar hidden when printing. */
-export function PrintShell({ title, back, children }: { title: string; back: string; children: ReactNode }) {
+export function PrintShell({ title, back, actions, children }: { title: string; back: string; actions?: ReactNode; children: ReactNode }) {
   useEffect(() => {
     const prev = document.title;
     document.title = title; // becomes the default PDF file name in "Save as PDF"
@@ -16,6 +16,7 @@ export function PrintShell({ title, back, children }: { title: string; back: str
     <div className="print-shell">
       <div className="print-bar">
         <a className="btn btn-secondary" href={back}><Icon name="back" size={16} />Kembali</a>
+        {actions}
         <Button icon="printer" onClick={() => window.print()}>Cetak / Simpan PDF</Button>
       </div>
       <p className="print-tip">Pilih <b>Simpan sebagai PDF</b> sebagai destinasi, saiz kertas A4, margin <b>Tiada</b>, dan aktifkan <b>Grafik latar belakang</b>.</p>

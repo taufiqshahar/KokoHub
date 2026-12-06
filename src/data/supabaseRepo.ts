@@ -3,8 +3,9 @@ import type {
   Component, ImportRow, Meeting, MeetingInput, MeetingSummary, Membership, MySchool, Program,
   ProgramInput, Role, School, Student, StudentAttendanceSummary, Teacher, Unit, UnitAdvisor,
 } from '../domain/types';
+import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformSettings } from '../domain/billing';
 import {
-  toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
+  AppError, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
   type Repo, type StudentInput, type TeacherInput, type UnitInput,
 } from './repo';
 
@@ -47,6 +48,23 @@ const toSummary = (r: Row): MeetingSummary => ({
   objective: r.objective, preparedByName: r.prepared_by_name, photos: r.photos ?? [],
   present: Number(r.present), total: Number(r.total),
 });
+
+const toPlan = (r: Row): BillingPlan => ({
+  code: r.code, tier: r.tier, name: r.name, description: und(r.description), periodMonths: r.period_months,
+  priceCents: r.price_cents, taxRate: Number(r.tax_rate),
+});
+const toInvoice = (r: Row): Invoice => ({
+  id: r.id, number: r.number, schoolId: r.school_id, planCode: r.plan_code, tier: r.tier,
+  periodMonths: r.period_months, description: r.description, subtotalCents: r.subtotal_cents,
+  taxCents: r.tax_cents, totalCents: r.total_cents, currency: r.currency, method: r.method, status: r.status,
+  billToName: r.bill_to_name, billToAddress: und(r.bill_to_address), billToEmail: r.bill_to_email,
+  buyerReference: und(r.buyer_reference), issuedAt: r.issued_at, dueAt: r.due_at, paidAt: und(r.paid_at),
+  paymentReference: und(r.payment_reference), coverageStart: und(r.coverage_start),
+  coverageEnd: und(r.coverage_end), providerUrl: und(r.provider_url),
+});
+const INVOICE_COLS = 'id, number, school_id, plan_code, tier, period_months, description, subtotal_cents, tax_cents, '
+  + 'total_cents, currency, method, status, bill_to_name, bill_to_address, bill_to_email, buyer_reference, issued_at, '
+  + 'due_at, paid_at, payment_reference, coverage_start, coverage_end, provider_url';
 
 const meetingPayload = (m: MeetingInput) => ({
   id: m.id ?? null, unit_id: m.unitId, year: m.year, meeting_no: m.meetingNo, date: m.date,
@@ -384,5 +402,78 @@ export class SupabaseRepo implements Repo {
   async promoteYear(schoolId: string, newYear: number) {
     const r = (await run(this.db.rpc('promote_year', { p_school: schoolId, p_new_year: newYear }))) as Row;
     return { promoted: r.promoted, graduated: r.graduated };
+  }
+
+  // ---- billing -----------------------------------------------------------
+  async listPlans(): Promise<BillingPlan[]> {
+    const rows = await run(this.db.from('billing_plans').select('*').eq('active', true).order('sort'));
+    return (rows as Row[]).map(toPlan);
+  }
+
+  async listInvoices(schoolId: string): Promise<Invoice[]> {
+    const rows = await run(this.db.from('billing_invoices').select(INVOICE_COLS).eq('school_id', schoolId)
+      .order('issued_at', { ascending: false }));
+    return (rows as Row[]).map(toInvoice);
+  }
+
+  async getInvoice(id: string): Promise<Invoice> {
+    const row = await run(this.db.from('billing_invoices').select(INVOICE_COLS).eq('id', id).maybeSingle());
+    if (!row) throw new AppError('Invois tidak dijumpai.', 'P0002');
+    return toInvoice(row as Row);
+  }
+
+  async createInvoice(schoolId: string, planCode: string, method: PaymentMethod, b: BillToInput): Promise<Invoice> {
+    const row = await run(this.db.rpc('billing_create_invoice', {
+      p_school: schoolId, p_plan: planCode, p_method: method,
+      p_bill_to: { name: b.name, email: b.email, address: b.address ?? '', reference: b.reference ?? '' },
+    }));
+    return toInvoice(row as Row);
+  }
+
+  async setInvoiceReference(id: string, reference: string): Promise<void> {
+    await run(this.db.rpc('billing_set_reference', { p_invoice: id, p_reference: reference }));
+  }
+
+  async voidInvoice(id: string): Promise<void> {
+    await run(this.db.rpc('billing_void_invoice', { p_invoice: id }));
+  }
+
+  async startCheckout(invoiceId: string): Promise<string> {
+    const { data, error } = await this.db.functions.invoke<{ url?: string }>('billing-checkout', { body: { invoice_id: invoiceId } });
+    if (error) {
+      // FunctionsHttpError carries the Response; surface our Malay message from it.
+      const ctx = (error as { context?: Response }).context;
+      const body = ctx ? ((await ctx.json().catch(() => null)) as { error?: string } | null) : null;
+      throw new AppError(body?.error ?? 'Gerbang pembayaran tidak dapat dihubungi. Cuba sebentar lagi.', 'checkout');
+    }
+    if (!data?.url || !/^https:\/\//.test(data.url)) throw new AppError('Pautan pembayaran tidak sah.', 'checkout');
+    return data.url;
+  }
+
+  async platformSettings(): Promise<PlatformSettings> {
+    const r = (await run(this.db.from('platform_settings').select('*').maybeSingle())) as Row | null;
+    return {
+      sellerName: r?.seller_name ?? 'KokoHub', sellerRegNo: und(r?.seller_reg_no), sellerAddress: und(r?.seller_address),
+      sellerEmail: und(r?.seller_email), sellerPhone: und(r?.seller_phone), bankName: und(r?.bank_name),
+      bankAccountName: und(r?.bank_account_name), bankAccountNo: und(r?.bank_account_no), invoiceNote: und(r?.invoice_note),
+    };
+  }
+
+  // ---- platform operator -------------------------------------------------
+  async isPlatformAdmin(): Promise<boolean> {
+    const user = await this.currentUser();
+    if (!user) return false;
+    const rows = await run(this.db.from('platform_admins').select('user_id').eq('user_id', user.id));
+    return (rows as Row[]).length > 0;
+  }
+
+  async platformInvoices(): Promise<PlatformInvoice[]> {
+    const rows = await run(this.db.from('billing_invoices').select(`${INVOICE_COLS}, schools(name)`)
+      .order('issued_at', { ascending: false }).limit(1000));
+    return (rows as Row[]).map((r) => ({ ...toInvoice(r), schoolName: r.schools?.name ?? '—' }));
+  }
+
+  async platformMarkPaid(invoiceId: string, reference: string, paidAt?: string): Promise<void> {
+    await run(this.db.rpc('platform_mark_paid', { p_invoice: invoiceId, p_reference: reference, p_paid_at: paidAt ?? null }));
   }
 }

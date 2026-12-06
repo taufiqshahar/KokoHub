@@ -4,6 +4,9 @@ import { useSchool } from '../state';
 import { ROLE_LABEL } from '../domain/constants';
 import { repo } from '../data';
 import { navigate } from '../lib/router';
+import { needsRenewalNotice, subscriptionStatus } from '../domain/billing';
+import { formatDateShort } from '../domain/format';
+import { usePlatformAdmin } from '../lib/usePlatformAdmin';
 
 interface NavItem { href: string; label: string; icon: IconName; staff?: boolean; match: (p: string) => boolean }
 
@@ -26,12 +29,22 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
       { href: '#/profil-murid', label: 'Profil Murid', icon: 'user', match: (p) => p.startsWith('/profil-murid') },
     ],
   },
-  { group: 'Sistem', items: [{ href: '#/tetapan', label: 'Tetapan', icon: 'settings', match: (p) => p === '/tetapan' }] },
+  {
+    group: 'Sistem',
+    items: [
+      { href: '#/langganan', label: 'Langganan', icon: 'award', staff: true, match: (p) => p.startsWith('/langganan') },
+      { href: '#/tetapan', label: 'Tetapan', icon: 'settings', match: (p) => p === '/tetapan' },
+    ],
+  },
 ];
 
 export function Layout({ path, email, children }: { path: string; email: string; children: ReactNode }) {
-  const { school, role, isStaff, year, setYear } = useSchool();
+  const { school, role, isStaff, isAdmin, year, setYear } = useSchool();
   const [open, setOpen] = useState(false);
+  const isOperator = usePlatformAdmin();
+  const sub = subscriptionStatus(school);
+  // Teachers only hear about it once it affects them (grace / expired).
+  const showSub = needsRenewalNotice(sub) && (isStaff || sub.state !== 'trial') && !path.startsWith('/langganan');
   const years = Array.from({ length: Math.max(1, school.currentYear - 2024) }, (_, i) => school.currentYear - i);
 
   return (
@@ -64,6 +77,12 @@ export function Layout({ path, email, children }: { path: string; email: string;
               </div>
             );
           })}
+          {isOperator && (
+            <div className="nav-group">
+              <span>Operator</span>
+              <a href="#/platform"><Icon name="shield" size={17} />Konsol Platform</a>
+            </div>
+          )}
         </nav>
         <div className="side-foot">
           <label className="year-pick">
@@ -87,6 +106,18 @@ export function Layout({ path, email, children }: { path: string; email: string;
       <main className="main">
         {year !== school.currentYear && (
           <div className="archive-banner">Anda sedang melihat data arkib tahun {year}. <button onClick={() => setYear(school.currentYear)}>Kembali ke {school.currentYear}</button></div>
+        )}
+        {showSub && (
+          <div className={`sub-banner ${sub.state}`} role="status">
+            <Icon name="alert" size={18} />
+            <span>
+              {sub.state === 'trial' && <>Tempoh percubaan tamat dalam <b>{sub.daysLeft} hari</b> ({formatDateShort(sub.expiresAt!.slice(0, 10))}).</>}
+              {sub.state === 'grace' && <>Langganan telah tamat. Laporan &amp; OPR baharu akan dikunci dalam <b>{sub.daysLeft} hari</b>.</>}
+              {sub.state === 'expired' && <>Langganan telah tamat — laporan &amp; OPR baharu dikunci. Rekod sedia ada masih boleh dilihat dan dieksport.</>}
+              {!isStaff && ' Sila maklumkan Setiausaha Kokurikulum.'}
+            </span>
+            {isStaff && <a className="btn btn-primary" href="#/langganan">{isAdmin ? (sub.state === 'trial' ? 'Langgan sekarang' : 'Perbaharui') : 'Lihat langganan'}</a>}
+          </div>
         )}
         {children}
       </main>

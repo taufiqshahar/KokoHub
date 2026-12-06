@@ -107,7 +107,7 @@ Pelayar (React SPA, statik)
 
 | Keutamaan | Fungsi | Nilai | Usaha |
 |:--:|--------|-------|:--:|
-| 1 | **Pengebilan** (langganan tahunan, FPX/DuitNow via Billplz/ToyyibPay; lajur `plan`, `plan_expires_at` sudah ada) | Hasil berulang, hapus semakan slip manual | S |
+| 1 | ✅ **Pengebilan** — siap: langganan 1/3 tahun, Billplz (FPX/DuitNow), sebut harga LO, konsol operator. Lihat [`BILLING.md`](BILLING.md) | Hasil berulang, hapus semakan slip manual | S |
 | 2 | **Laporan Tahunan Unit + Kad Keahlian** (cetakan A4) | Permintaan musim akhir tahun, sebab kuat untuk beli | S |
 | 3 | **Sijil** (penyertaan/pencapaian, QR pengesahan) | Ciri jualan yang kelihatan | S |
 | 4 | **Portal Murid** (log masuk selamat: kod sekali guna/QR dari guru, **bukan** No. KP) + pendaftaran unit dengan had keahlian | Kurangkan kerja guru di awal tahun | M |
