@@ -96,6 +96,7 @@ export function ProgramList() {
                   <small className="muted">{p.participantIds.length} murid · {p.achievements.length} pencapaian</small>
                   <div className="row" style={{ marginTop: 4 }}>
                     <LinkButton href={`#/opr/${p.id}/cetak`} variant="primary" icon="printer">PDF OPR</LinkButton>
+                    {p.participantIds.length > 0 && <LinkButton href={`#/opr/${p.id}/sijil`} icon="award">Sijil</LinkButton>}
                     {canEdit && <a className="icon-btn" href={`#/opr/${p.id}/edit`} aria-label="Edit" title="Edit"><Icon name="edit" /></a>}
                     {isStaff && <button className="icon-btn" aria-label="Padam" title="Padam" onClick={() => void remove(p.id)}><Icon name="trash" /></button>}
                   </div>

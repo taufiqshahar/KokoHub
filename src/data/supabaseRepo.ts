@@ -5,6 +5,7 @@ import type {
 } from '../domain/types';
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 import type { UnitReview, UnitReviewInput } from '../domain/annual';
+import { isCertificateToken, type Certificate, type PublicCertificate } from '../domain/certificates';
 import {
   AppError, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
   type Repo, type StudentInput, type TeacherInput, type UnitInput,
@@ -27,6 +28,13 @@ const toSchool = (r: Row): School => ({
   id: r.id, name: r.name, code: und(r.code), level: r.level, address: und(r.address), state: und(r.state),
   currentYear: r.current_year, systemName: r.system_name, logoPath: und(r.logo_path),
   lowAttendanceThreshold: r.low_attendance_threshold, plan: r.plan, planExpiresAt: und(r.plan_expires_at),
+  principalName: und(r.principal_name), cocoHeadName: und(r.coco_head_name),
+});
+// Shared by the staff list (table row) and public verification (RPC JSON): same column names.
+const toPublicCertificate = (r: Row) => ({
+  kind: r.kind, serial: r.serial, schoolName: r.school_name, studentName: r.student_name, className: r.class_name,
+  programName: r.program_name, programLevel: r.program_level, placement: und(r.placement), category: und(r.category),
+  event: und(r.event), startDate: r.start_date, endDate: und(r.end_date), venue: r.venue, issuedAt: r.issued_at,
 });
 const toTeacher = (r: Row): Teacher => ({
   id: r.id, name: r.name, email: und(r.email), phone: und(r.phone), title: und(r.title),
@@ -159,6 +167,8 @@ export class SupabaseRepo implements Repo {
     if (p.systemName !== undefined) row.system_name = p.systemName;
     if (p.logoPath !== undefined) row.logo_path = p.logoPath;
     if (p.lowAttendanceThreshold !== undefined) row.low_attendance_threshold = p.lowAttendanceThreshold;
+    if (p.principalName !== undefined) row.principal_name = p.principalName.trim() || null;
+    if (p.cocoHeadName !== undefined) row.coco_head_name = p.cocoHeadName.trim() || null;
     await run(this.db.from('schools').update(row).eq('id', id));
   }
 
@@ -346,6 +356,27 @@ export class SupabaseRepo implements Repo {
   async deleteMeeting(id: string): Promise<void> {
     const rows = (await run(this.db.from('meetings').delete().eq('id', id).select('id'))) as Row[];
     if (rows.length === 0) throw toAppError({ code: '42501', message: 'row-level security' });
+  }
+
+  // ---- certificates ---------------------------------------------------------
+  async listCertificates(schoolId: string, programId: string): Promise<Certificate[]> {
+    const rows = await run(this.db.from('certificates').select('*').eq('school_id', schoolId).eq('program_id', programId).order('seq'));
+    return (rows as Row[]).map((r) => ({ ...toPublicCertificate(r), id: r.id, programId: und(r.program_id), studentId: und(r.student_id),
+      token: r.token, revokedAt: und(r.revoked_at), revokedReason: und(r.revoked_reason) }));
+  }
+
+  async issueCertificates(programId: string): Promise<number> {
+    return (await run(this.db.rpc('issue_certificates', { p_program: programId }))) as number;
+  }
+
+  async revokeCertificate(id: string, reason: string): Promise<void> {
+    await run(this.db.rpc('revoke_certificate', { p_id: id, p_reason: reason }));
+  }
+
+  async verifyCertificate(token: string): Promise<PublicCertificate | null> {
+    if (!isCertificateToken(token)) return null;
+    const r = (await run(this.db.rpc('verify_certificate', { p_token: token }))) as Row | null;
+    return r ? { ...toPublicCertificate(r), revoked: !!r.revoked, revokedAt: und(r.revoked_at) } : null;
   }
 
   // ---- year-end -------------------------------------------------------------

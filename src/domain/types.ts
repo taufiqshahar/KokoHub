@@ -22,6 +22,9 @@ export interface School {
   systemName: string;
   logoPath?: string;
   lowAttendanceThreshold: number;
+  /** Printed on certificates and sign-off blocks. */
+  principalName?: string;
+  cocoHeadName?: string;
   plan: 'trial' | 'basic' | 'pro' | 'ppd';
   planExpiresAt?: string;
 }

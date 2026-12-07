@@ -16,6 +16,7 @@ export function Settings() {
   const [f, setF] = useState({
     name: school.name, code: school.code ?? '', address: school.address ?? '', systemName: school.systemName,
     lowAttendanceThreshold: school.lowAttendanceThreshold, logoPath: school.logoPath,
+    principalName: school.principalName ?? '', cocoHeadName: school.cocoHeadName ?? '',
   });
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -85,6 +86,10 @@ export function Settings() {
               <Field label="Nama sistem" hint="Dipaparkan di menu">{(id) => <Input id={id} value={f.systemName} maxLength={40} onChange={(e) => setF({ ...f, systemName: e.target.value })} />}</Field>
             </div>
             <Field label="Alamat (kepala surat PDF)">{(id) => <Input id={id} value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />}</Field>
+            <div className="grid g2">
+              <Field label={school.level === 'rendah' ? 'Nama Guru Besar' : 'Nama Pengetua'} hint="Dicetak pada sijil">{(id) => <Input id={id} value={f.principalName} maxLength={120} placeholder="TN. HJ. ROSLAN BIN AHMAD" onChange={(e) => setF({ ...f, principalName: e.target.value.toUpperCase() })} />}</Field>
+              <Field label="Nama PK Kokurikulum" hint="Dicetak pada sijil">{(id) => <Input id={id} value={f.cocoHeadName} maxLength={120} onChange={(e) => setF({ ...f, cocoHeadName: e.target.value.toUpperCase() })} />}</Field>
+            </div>
             <Field label="Ambang kehadiran 'perlu perhatian' (%)" hint="Murid bawah peratus ini disenaraikan di dashboard">{(id) => (
               <Input id={id} type="number" min={0} max={100} value={f.lowAttendanceThreshold} onChange={(e) => setF({ ...f, lowAttendanceThreshold: Math.max(0, Math.min(100, Number(e.target.value))) })} />
             )}</Field>

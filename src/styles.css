@@ -345,6 +345,51 @@ tr.row-warn td { background: #fffbeb; }
 .mcard-info em { font-style: normal; font-weight: 700; color: #0f766e; }
 .mcard-foot { display: flex; justify-content: space-between; border-top: .25mm dotted #666; padding-top: .6mm; font-size: 5.4pt; color: #555; margin-top: 1mm; }
 
+/* ---------- certificates (A4 portrait) ---------- */
+.sheet.cert { padding: 9mm; font-family: Georgia, 'Times New Roman', serif; }
+.cert-frame { flex: 1; border: 2.2mm double #0f766e; outline: .4mm solid #b08d57; outline-offset: -4mm; padding: 14mm 16mm 9mm; display: flex; flex-direction: column; align-items: center; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; background: radial-gradient(circle at 50% 42%, #f0fdfa 0, #fff 62%); }
+.cert.pencapaian .cert-frame { border-color: #92400e; background: radial-gradient(circle at 50% 42%, #fffbeb 0, #fff 62%); }
+.cert-crest { display: grid; justify-items: center; gap: 2mm; }
+.cert-logo { width: 22mm; height: 22mm; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font: 800 14pt system-ui, sans-serif; color: #0f766e; border: .6mm solid #0f766e; background: #fff; }
+.cert-school { font: 700 12pt system-ui, sans-serif; letter-spacing: .06em; }
+.cert-body { margin-block: auto; display: flex; flex-direction: column; align-items: center; padding: 6mm 0; }
+.cert-title { margin: 0 0 6mm; font-size: 30pt; letter-spacing: .14em; color: #0f766e; font-weight: 700; }
+.cert.pencapaian .cert-title, .cert.pencapaian .cert-highlight { color: #92400e; }
+.cert-lead { margin: 2mm 0; font-style: italic; font-size: 12.5pt; color: #333; }
+.cert-name { margin-top: 3mm; font-size: 21pt; font-weight: 700; letter-spacing: .02em; border-bottom: .3mm solid #999; padding: 0 6mm 1.5mm; max-width: 100%; }
+.cert-class { font: 600 10.5pt system-ui, sans-serif; color: #444; margin: 1.5mm 0 3mm; }
+.cert-highlight { font-size: 26pt; font-weight: 700; letter-spacing: .1em; margin-top: 2mm; }
+.cert-detail { font: 700 11pt system-ui, sans-serif; letter-spacing: .04em; margin-bottom: 1mm; }
+.cert-program { font-size: 16pt; font-weight: 700; margin-top: 2mm; max-width: 150mm; }
+.cert-level { font: 700 11pt system-ui, sans-serif; letter-spacing: .08em; color: #0f766e; margin-top: 2mm; }
+.cert-dates { font-size: 11pt; color: #333; margin-top: 2mm; line-height: 1.5; }
+.cert-sign { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 18mm; padding: 0 4mm; font: 9pt system-ui, sans-serif; }
+.cert-sign .line { height: 18mm; border-bottom: .3mm dotted #333; margin-bottom: 1.5mm; }
+.cert-sign b { display: block; font-size: 9.5pt; min-height: 1.3em; }
+.cert-sign span { display: block; color: #444; font-size: 8pt; }
+.cert-verify { width: 100%; display: flex; align-items: center; gap: 4mm; margin-top: 7mm; padding-top: 3mm; border-top: .2mm solid #ccc; text-align: left; font: 7.5pt system-ui, sans-serif; color: #444; }
+.cert-verify b { display: block; font-size: 9pt; color: #111; }
+.cert-verify span { display: block; }
+.cert-url { font-family: ui-monospace, monospace; font-size: 7pt; word-break: break-all; color: #0f766e; }
+
+/* ---------- public verification page ---------- */
+.verify-page { min-height: 100vh; display: grid; place-items: start center; padding: 6vh 16px; background: var(--bg); }
+.verify-card { width: min(560px, 100%); background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 22px; display: grid; gap: 16px; }
+.verify-brand { display: flex; gap: 8px; align-items: center; font-weight: 700; color: #0f766e; }
+.verdict { display: flex; gap: 14px; align-items: flex-start; border-radius: 12px; padding: 14px; }
+.verdict strong { font-size: 18px; display: block; }
+.verdict p { margin: 4px 0 0; font-size: 14px; }
+.verdict.ok { background: #ecfdf5; color: #065f46; }
+.verdict.bad { background: #fef2f2; color: #991b1b; }
+.verdict.warn { background: #fffbeb; color: #92400e; }
+.verdict-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: currentColor; }
+.verdict-icon svg { color: #fff; }
+.verify-details { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.verify-details dt { color: var(--muted); }
+.verify-details dd { margin: 0; }
+.verify-foot { margin: 0; font-size: 12px; color: var(--muted); }
+.muted-row td { opacity: .6; }
+
 @media print {
   @page { size: A4; margin: 0; }
   body { background: #fff; }

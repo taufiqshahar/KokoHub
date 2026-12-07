@@ -29,6 +29,9 @@ import { StudentPrint } from './print/StudentPrint';
 import { AnnualReportPrint } from './print/AnnualReportPrint';
 import { MembershipCardPrint } from './print/MembershipCardPrint';
 import { AnnualReports } from './pages/AnnualReports';
+import { Certificates } from './pages/Certificates';
+import { VerifyCertificate } from './pages/VerifyCertificate';
+import { CertificatePrint } from './print/CertificatePrint';
 
 const ACTIVE_KEY = 'kokohub-active-school';
 
@@ -39,6 +42,9 @@ export function App() {
     void repo.currentUser().then(setUser);
     return repo.onAuthChange((u) => { resetPlatformAdminCache(); setUser(u); });
   }, []);
+  // Public: certificate verification works for anyone who scans the QR, signed in or not.
+  const verify = match('/sahkan/:token', path);
+  if (verify) return <VerifyCertificate token={verify.token!} />;
   if (user === undefined) return <Spinner />;
   if (!user) return <Login />;
 
@@ -125,6 +131,8 @@ function Routes({ email }: { email: string }) {
   // Query-driven print views (one unit or all; cards by class, unit or student).
   if (path === '/laporan-tahunan/cetak') return needsData ? <Spinner /> : <AnnualReportPrint unit={query.get('unit') ?? 'semua'} />;
   if (path === '/kad-keahlian/cetak') return needsData ? <Spinner /> : <MembershipCardPrint query={query} />;
+  const certPrint = match('/opr/:id/sijil/cetak', path);
+  if (certPrint) return needsData ? <Spinner /> : <CertificatePrint programId={certPrint.id!} certId={query.get('id') ?? undefined} />;
 
   for (const [pattern, render] of printRoutes) {
     const params = match(pattern, path);
@@ -144,6 +152,7 @@ function Routes({ email }: { email: string }) {
   else if (path === '/opr/baru') page = <ProgramForm key="new" />;
   else if ((params = match('/opr/:id/edit', path))) page = <ProgramForm key={params.id} id={params.id} />;
   else if (path === '/opr') page = <ProgramList />;
+  else if ((params = match('/opr/:id/sijil', path))) page = <Certificates key={params.id} programId={params.id!} />;
   else if (path === '/unit') page = <UnitProfile unitId={query.get('id') ?? undefined} initialTab={query.get('tab') ?? undefined} />;
   else if (path === '/laporan-tahunan') page = <AnnualReports />;
   else if (path === '/murid') page = <StudentsTeachers />;

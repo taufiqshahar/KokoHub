@@ -5,6 +5,7 @@ import type {
 import { positionRank } from '../domain/constants';
 import type { BillingPlan, Invoice, PlatformNotification, PlatformSettings } from '../domain/billing';
 import type { UnitReview } from '../domain/annual';
+import type { Certificate } from '../domain/certificates';
 
 export const DEMO_DB_VERSION = 2;
 
@@ -40,6 +41,7 @@ export interface DemoDB {
   /** Optional so demo data saved before this field existed still loads. */
   notifications?: PlatformNotification[];
   reviews?: UnitReview[];
+  certificates?: Certificate[];
 }
 
 export const DEMO_USERS = {

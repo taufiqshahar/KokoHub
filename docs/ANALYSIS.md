@@ -14,7 +14,7 @@
 | 2 | Isi Laporan | Guru | Borang perjumpaan, kehadiran, aktiviti, 2 gambar, PIKeBM/Sivik/KBAT, no. perjumpaan auto | ✅ dipertingkat |
 | 3 | Rekod Laporan | Guru/Pentadbir | Buka PDF, edit, cetak kehadiran, jana semula | ✅ |
 | 4 | Isi OPR Program | Guru | Program/kejohanan, pencapaian individu/berkumpulan, 8 gambar, lampiran | ✅ |
-| 5 | OPR & Pencapaian | Semua | Senarai OPR, PDF, sijil, hantar Telegram | ✅ (sijil & Telegram → fasa 2) |
+| 5 | OPR & Pencapaian | Semua | Senarai OPR, PDF, sijil, hantar Telegram | ✅ sijil dengan QR pengesahan (Telegram → fasa 2) |
 | 6 | Galeri & Buletin | Warga sekolah | Paparan aktiviti terkini | ⏳ fasa 2 |
 | 7 | Profil Unit | Pentadbir | Guru, ahli, carta organisasi, laporan, dokumen | ✅ (dokumen → e-Fail) |
 | 8 | Urus Murid & Guru | Pentadbir | Cari, edit, tukar unit, pindah murid, ekstrakurikulum | ✅ |
@@ -109,7 +109,7 @@ Pelayar (React SPA, statik)
 |:--:|--------|-------|:--:|
 | 1 | ✅ **Pengebilan** — siap: langganan 1/3 tahun, Billplz (FPX/DuitNow), sebut harga LO, konsol operator. Lihat [`BILLING.md`](BILLING.md) | Hasil berulang, hapus semakan slip manual | S |
 | 2 | ✅ **Laporan Tahunan Unit + Kad Keahlian** — siap: data dijana automatik daripada rekod, ulasan guru penasihat (draf → dihantar → disahkan PK), senarai semak kelengkapan, cetak satu/semua unit, kad saiz ID-1 (10 per A4) ikut kelas/unit/murid | Permintaan musim akhir tahun, sebab kuat untuk beli | S |
-| 3 | **Sijil** (penyertaan/pencapaian, QR pengesahan) | Ciri jualan yang kelihatan | S |
+| 3 | ✅ **Sijil** — siap: penyertaan/pencapaian dijana daripada OPR (idempotent), snapshot tidak boleh diubah, siri `SJL-tahun-0001`, QR pengesahan awam (tanpa log masuk, hanya medan bercetak), batal + jana semula, nama Pengetua/PK di Tetapan | Ciri jualan yang kelihatan; ibu bapa imbas QR = pemasaran percuma | S |
 | 4 | **Portal Murid** (log masuk selamat: kod sekali guna/QR dari guru, **bukan** No. KP) + pendaftaran unit dengan had keahlian | Kurangkan kerja guru di awal tahun | M |
 | 5 | **Semakan rekod luar murid** (sahkan/tolak/kembalikan) | Lengkapkan profil PAJSK | M |
 | 6 | **Enjin markah PAJSK** (pengiraan automatik markah penglibatan, jawatan, pencapaian) | Pembeza utama berbanding pesaing | M |

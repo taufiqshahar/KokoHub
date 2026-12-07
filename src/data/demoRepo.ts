@@ -14,6 +14,7 @@ import {
   type PaymentMethod, type PlatformNotification, type PlatformSettings,
 } from '../domain/billing';
 import { validateReview, type UnitReview, type UnitReviewInput } from '../domain/annual';
+import { isCertificateToken, pendingCertificates, type Certificate, type PublicCertificate } from '../domain/certificates';
 
 const KEY = 'kokohub-demo-v1';
 const USER_KEY = 'kokohub-demo-user';
@@ -396,6 +397,63 @@ export class DemoRepo implements Repo {
     if (!m) return;
     if (!(this.isStaff() || (m.status === 'draf' && this.canManageUnit(m.unitId)))) throw deny();
     this.mutate((db) => { db.meetings = db.meetings.filter((x) => x.id !== id); });
+  }
+
+  // ---- certificates (mirrors issue_certificates / revoke / verify) ---------------
+  async listCertificates(_s: string, programId: string): Promise<Certificate[]> {
+    await this.tick();
+    return clone((this.db.certificates ?? []).filter((c) => c.programId === programId));
+  }
+
+  async issueCertificates(programId: string): Promise<number> {
+    const p = this.db.programs.find((x) => x.id === programId);
+    if (!p) throw new AppError('Program tidak dijumpai.', 'P0002');
+    const tid = this.myTeacherId();
+    if (!this.isStaff() && !(tid && p.teacherIds.includes(tid))) throw new AppError('Anda tiada kebenaran untuk menjana sijil program ini.', '42501');
+    const pending = pendingCertificates(p, (this.db.certificates ?? []).filter((c) => c.programId === programId));
+    if (pending.length) this.requireSubscription();
+    await this.tick();
+    const students = new Map(this.db.students.map((s) => [s.id, s]));
+    const achievement = (studentId: string, key: string) =>
+      p.achievements.find((a) => a.studentIds.includes(studentId) && `A:${a.placement}|${a.category ?? ''}|${a.event ?? ''}` === key);
+    return this.mutate((db) => {
+      const list = (db.certificates ??= []);
+      let seq = list.filter((c) => c.serial.startsWith(`SJL-${p.year}-`)).length;
+      const ordered = [...pending].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'pencapaian' ? -1 : 1));
+      for (const x of ordered) {
+        const st = students.get(x.studentId);
+        if (!st) continue;
+        const a = x.kind === 'pencapaian' ? achievement(x.studentId, x.subjectKey) : undefined;
+        seq += 1;
+        list.push({
+          id: uuid(), programId, studentId: st.id, kind: x.kind, serial: `SJL-${p.year}-${String(seq).padStart(4, '0')}`,
+          token: (uuid() + uuid()).replace(/-/g, '').slice(0, 32), schoolName: db.school.name, studentName: st.name,
+          className: st.className, programName: p.name, programLevel: p.level, placement: a?.placement, category: a?.category,
+          event: a?.event, startDate: p.startDate, endDate: p.endDate, venue: p.venue, issuedAt: new Date().toISOString(),
+        });
+      }
+      return ordered.length;
+    });
+  }
+
+  async revokeCertificate(id: string, reason: string): Promise<void> {
+    const c = (this.db.certificates ?? []).find((x) => x.id === id && !x.revokedAt);
+    if (!c || !this.isStaff()) throw new AppError('Sijil tidak dijumpai atau anda tiada kebenaran.', '42501');
+    if (reason.trim().length < 3) throw new AppError('Nyatakan sebab pembatalan.', '22023');
+    await this.tick();
+    this.mutate((db) => {
+      const x = db.certificates!.find((y) => y.id === id)!;
+      x.revokedAt = new Date().toISOString();
+      x.revokedReason = reason.trim().slice(0, 200);
+    });
+  }
+
+  async verifyCertificate(token: string): Promise<PublicCertificate | null> {
+    await this.tick();
+    const c = isCertificateToken(token) ? (this.db.certificates ?? []).find((x) => x.token === token) : undefined;
+    if (!c) return null;
+    const { id: _i, programId: _p, studentId: _s, token: _t, revokedReason: _r, ...pub } = clone(c);
+    return { ...pub, revoked: !!c.revokedAt };
   }
 
   // ---- year-end -------------------------------------------------------------

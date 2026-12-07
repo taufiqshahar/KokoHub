@@ -186,7 +186,7 @@ function UnitReport({ r, review, advisors }: { r: AnnualReport; review?: UnitRev
         <div className="doc-sign three">
           <div>Disediakan oleh:<div className="line"><b>{advisors[0]?.name ?? ' '}</b>Guru Penasihat</div></div>
           <div>Disemak oleh:<div className="line"><b>&nbsp;</b>Setiausaha Kokurikulum</div></div>
-          <div>Disahkan oleh:<div className="line"><b>&nbsp;</b>Penolong Kanan Kokurikulum{review?.verifiedAt && <small>Disahkan dalam sistem {formatDateShort(review.verifiedAt.slice(0, 10))}</small>}</div></div>
+          <div>Disahkan oleh:<div className="line"><b>{school.cocoHeadName ?? '\u00a0'}</b>Penolong Kanan Kokurikulum{review?.verifiedAt && <small>Disahkan dalam sistem {formatDateShort(review.verifiedAt.slice(0, 10))}</small>}</div></div>
         </div>
       </AnnualSheet>
 

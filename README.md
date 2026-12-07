@@ -9,6 +9,7 @@ Fungsi teras:
 - Profil unit dan profil murid.
 - Import murid dari IDME/Excel.
 - Laporan Tahunan Unit (ulasan guru penasihat, pengesahan PK, cetak satu atau semua unit) dan Kad Keahlian murid.
+- Sijil penyertaan & pencapaian dengan kod QR pengesahan awam (`#/sahkan/<token>`): dijana sekali per OPR, nombor siri `SJL-tahun-0001`, boleh dibatalkan & dijana semula. Penjana QR ditulis sendiri (tiada kebergantungan runtime; `jsqr` hanya untuk ujian).
 - Naik tahun dan arkib.
 
 Analisis reka bentuk, perbandingan dengan sistem asal dan pelan fasa 2: [`docs/ANALYSIS.md`](docs/ANALYSIS.md).
@@ -41,6 +42,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261206000001_billing.sql
    supabase/migrations/20261206000002_billing_notifications.sql
    supabase/migrations/20261207000000_unit_annual_reviews.sql
+   supabase/migrations/20261208000000_certificates.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:
@@ -99,7 +101,7 @@ src/
 supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
-  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23)
+  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29)
 ```
 
 ## Nota keselamatan

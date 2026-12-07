@@ -8,6 +8,7 @@ import type {
   UnitAdvisor,
 } from '../domain/types';
 import type { UnitReview, UnitReviewInput } from '../domain/annual';
+import type { Certificate, PublicCertificate } from '../domain/certificates';
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 
 export interface AuthUser {
@@ -100,6 +101,14 @@ export interface Repo {
   listUnitReviews(schoolId: string, year: number): Promise<UnitReview[]>;
   /** Upsert; advisors draft/submit, only staff verify (enforced server-side). */
   saveUnitReview(schoolId: string, r: UnitReviewInput): Promise<string>;
+
+  // --- certificates (sijil)
+  listCertificates(schoolId: string, programId: string): Promise<Certificate[]>;
+  /** Idempotent; returns how many new certificates were issued. */
+  issueCertificates(programId: string): Promise<number>;
+  revokeCertificate(id: string, reason: string): Promise<void>;
+  /** Public — works without signing in (QR scan). Null when unknown. */
+  verifyCertificate(token: string): Promise<PublicCertificate | null>;
 
   // --- media
   uploadImage(schoolId: string, kind: ImageKind, blob: Blob): Promise<string>;

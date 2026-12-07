@@ -2,7 +2,7 @@
   "name": "kokohub",
   "private": true,
   "version": "0.1.0",
-  "description": "KokoHub \u2014 sistem pengurusan & pelaporan kokurikulum sekolah (SaaS multi-sekolah)",
+  "description": "KokoHub — sistem pengurusan & pelaporan kokurikulum sekolah (SaaS multi-sekolah)",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -22,6 +22,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "jsqr": "^1.4.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
