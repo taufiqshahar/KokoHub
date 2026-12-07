@@ -463,3 +463,45 @@ tr.row-warn td { background: #fffbeb; }
 .doc-table .num { text-align: right; }
 .nowrap { white-space: nowrap; }
 .mail-alert { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 18px; background: var(--err-soft); color: var(--err); font-size: 13.5px; border-bottom: 1px solid var(--line); }
+
+/* ---------- PAJSK ---------- */
+button.link { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.filters { gap: 8px; flex-wrap: wrap; }
+.filters .input { width: auto; }
+.table.compact th, .table.compact td { padding: 6px 10px; }
+.pajsk-table td.dim { color: var(--muted); }
+.pajsk-table td.counted { font-weight: 700; }
+.input.mark { width: 56px; padding: 5px 7px; text-align: right; font-variant-numeric: tabular-nums; }
+.input.mark.bad { border-color: #dc2626; background: #fef2f2; }
+.pajsk-grid td small.muted { font-size: 11px; }
+.rubric-matrix .input.mark { width: 50px; }
+.grade-dist { display: grid; gap: 6px; }
+.grade-bar { display: grid; grid-template-columns: 32px 1fr 44px; gap: 10px; align-items: center; font-size: 13px; }
+.grade-bar .g { font-weight: 800; color: var(--g); }
+.grade-bar .bar { height: 10px; border-radius: 99px; background: #f1f5f9; overflow: hidden; }
+.grade-bar .bar span { display: block; height: 100%; background: var(--g); border-radius: 99px; }
+.grade-bar .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+.sheet.pajsk-sheet { height: 297mm; padding: 6mm 12mm; display: grid; grid-template-rows: repeat(2, 1fr); gap: 0; overflow: hidden; }
+.pajsk-slip { position: relative; display: flex; flex-direction: column; gap: 2mm; padding: 3.5mm 0; font-size: 9pt; overflow: hidden; }
+.pajsk-slip + .pajsk-slip { border-top: .3mm dashed #94a3b8; }
+.pajsk-slip .doc-head { padding-bottom: 4px; }
+.pajsk-slip .doc-logo { width: 40px; height: 40px; }
+.pajsk-slip .doc-school strong { font-size: 12pt; }
+.pajsk-slip .doc-title { margin: 0; padding: 4px 8px; font-size: 10.5pt; }
+.slip-marks th { font-size: 7.6pt; line-height: 1.15; }
+.slip-marks tr.counted td { background: #f0fdfa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.slip-result { display: grid; grid-template-columns: 1fr 1fr 90px; border: .3mm solid #0f766e; border-radius: 2mm; overflow: hidden; }
+.slip-result > div { padding: 2mm 3mm; display: flex; gap: 2mm; align-items: baseline; }
+.slip-result > div + div { border-left: .3mm solid #0f766e; }
+.slip-result b { font-size: 14pt; }
+.slip-result .grade { background: #0f766e; color: #fff; justify-content: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.slip-evidence { margin: 0; font-size: 7.4pt; color: #475569; }
+.slip-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; margin-top: auto; font-size: 8.5pt; text-align: center; }
+.slip-sign .line { display: block; border-top: .3mm dotted #111; margin: 6mm 6mm 1mm; }
+.pajsk-slip .doc-foot { font-size: 7pt; }
+.watermark { position: absolute; inset: 0; display: grid; place-items: center; font: 900 64pt system-ui, sans-serif; color: rgba(220, 38, 38, .09); transform: rotate(-18deg); pointer-events: none; letter-spacing: .2em; }
+.doc-table .num { text-align: right; }
+.slip-remarks { display: grid; gap: 4.5mm; font-size: 8pt; color: #475569; margin-top: 2mm; }
+.slip-remarks span { border-bottom: .3mm dotted #94a3b8; }
+.pajsk-slip > * { flex-shrink: 0; }

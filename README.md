@@ -10,6 +10,7 @@ Fungsi teras:
 - Import murid dari IDME/Excel.
 - Laporan Tahunan Unit (ulasan guru penasihat, pengesahan PK, cetak satu atau semua unit) dan Kad Keahlian murid.
 - Sijil penyertaan & pencapaian dengan kod QR pengesahan awam (`#/sahkan/<token>`): dijana sekali per OPR, nombor siri `SJL-tahun-0001`, boleh dibatalkan & dijana semula. Penjana QR ditulis sendiri (tiada kebergantungan runtime; `jsqr` hanya untuk ujian).
+- Markah PAJSK kokurikulum: jawatan, peringkat, kehadiran dan pencapaian dikira automatik daripada rekod; guru penasihat hanya menilai komitmen & sumbangan. Purata 2 komponen terbaik → /100 → gred, slip A4 (2 murid sehelai), eksport CSV. Jadual markah ialah **rubrik per sekolah per tahun** yang mesti disahkan PK; slip bertanda DRAF selagi belum disahkan.
 - Naik tahun dan arkib.
 
 Analisis reka bentuk, perbandingan dengan sistem asal dan pelan fasa 2: [`docs/ANALYSIS.md`](docs/ANALYSIS.md).
@@ -43,6 +44,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261206000002_billing_notifications.sql
    supabase/migrations/20261207000000_unit_annual_reviews.sql
    supabase/migrations/20261208000000_certificates.sql
+   supabase/migrations/20261209000000_pajsk.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:
@@ -101,7 +103,7 @@ src/
 supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
-  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29)
+  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29) + PAJSK (32)
 ```
 
 ## Nota keselamatan

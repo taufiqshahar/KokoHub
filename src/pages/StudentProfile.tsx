@@ -57,6 +57,7 @@ export function StudentProfile({ id }: { id?: string }) {
                 </div>
                 <div className="row">
                   <LinkButton href={`#/kad-keahlian/cetak?murid=${p.student.id}`} icon="printer">Kad keahlian</LinkButton>
+                  <LinkButton href={`#/pajsk/cetak?murid=${p.student.id}`} icon="printer">Slip PAJSK</LinkButton>
                   <LinkButton href={`#/profil-murid/${p.student.id}/cetak`} variant="primary" icon="printer">Eksport PDF</LinkButton>
                 </div>
               </div>

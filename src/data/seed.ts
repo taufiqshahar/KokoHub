@@ -6,6 +6,7 @@ import { positionRank } from '../domain/constants';
 import type { BillingPlan, Invoice, PlatformNotification, PlatformSettings } from '../domain/billing';
 import type { UnitReview } from '../domain/annual';
 import type { Certificate } from '../domain/certificates';
+import type { PajskAssessment, PajskComponent, PajskRubricRow } from '../domain/pajsk';
 
 export const DEMO_DB_VERSION = 2;
 
@@ -42,6 +43,8 @@ export interface DemoDB {
   notifications?: PlatformNotification[];
   reviews?: UnitReview[];
   certificates?: Certificate[];
+  pajskRubrics?: PajskRubricRow[];
+  pajskAssessments?: PajskAssessment[];
 }
 
 export const DEMO_USERS = {
@@ -249,6 +252,14 @@ export function buildDemoDB(year = 2026): DemoDB {
     },
   ];
 
+  // Most advisors have assessed komitmen/sumbangan; the rest show up as gaps in PAJSK.
+  const pajskAssessments: PajskAssessment[] = memberships
+    .filter((m) => m.component !== 'RS' && rand() < 0.75)
+    .map((m) => ({
+      studentId: m.studentId, year, component: m.component as PajskComponent,
+      komitmen: 5 + Math.floor(rand() * 6), sumbangan: 4 + Math.floor(rand() * 7), note: '',
+    }));
+
   return {
     version: DEMO_DB_VERSION, school,
     members: [
@@ -257,6 +268,7 @@ export function buildDemoDB(year = 2026): DemoDB {
     ],
     teachers, units, advisors, students, memberships, meetings, programs,
     invoices: [], invoiceSeq: 0,
+    pajskAssessments,
     // One verified review so the year-end screens show every state in the demo.
     reviews: [{
       id: id('r'), unitId: catur.id, year, status: 'disahkan', verifiedAt: '2026-10-20T03:00:00.000Z', updatedAt: '2026-10-20T03:00:00.000Z',

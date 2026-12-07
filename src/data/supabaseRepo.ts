@@ -6,8 +6,9 @@ import type {
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 import type { UnitReview, UnitReviewInput } from '../domain/annual';
 import { isCertificateToken, type Certificate, type PublicCertificate } from '../domain/certificates';
+import { parseRubric, type PajskAssessment, type PajskComponent, type PajskRubric, type PajskRubricRow } from '../domain/pajsk';
 import {
-  AppError, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
+  AppError, type PajskAssessmentInput, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
   type Repo, type StudentInput, type TeacherInput, type UnitInput,
 } from './repo';
 
@@ -377,6 +378,37 @@ export class SupabaseRepo implements Repo {
     if (!isCertificateToken(token)) return null;
     const r = (await run(this.db.rpc('verify_certificate', { p_token: token }))) as Row | null;
     return r ? { ...toPublicCertificate(r), revoked: !!r.revoked, revokedAt: und(r.revoked_at) } : null;
+  }
+
+  // ---- PAJSK ------------------------------------------------------------------
+  async listPajskRubrics(schoolId: string): Promise<PajskRubricRow[]> {
+    const rows = await run(this.db.from('pajsk_rubrics').select('year, rubric, confirmed_at, updated_at').eq('school_id', schoolId));
+    return (rows as Row[]).map((r) => ({ year: r.year, rubric: parseRubric(r.rubric), confirmedAt: und(r.confirmed_at), updatedAt: r.updated_at }));
+  }
+
+  async savePajskRubric(schoolId: string, year: number, rubric: PajskRubric, confirm: boolean): Promise<void> {
+    await run(this.db.rpc('save_pajsk_rubric', { p_school: schoolId, p_year: year, p_rubric: rubric, p_confirm: confirm }));
+  }
+
+  async listPajskAssessments(schoolId: string, year: number): Promise<PajskAssessment[]> {
+    const out: PajskAssessment[] = [];
+    for (let from = 0; ; from += 1000) {
+      const rows = (await run(this.db.from('pajsk_assessments')
+        .select('student_id, year, component, komitmen, sumbangan, note')
+        .eq('school_id', schoolId).eq('year', year).order('id').range(from, from + 999))) as Row[];
+      out.push(...rows.map((r) => ({
+        studentId: r.student_id, year: r.year, component: r.component as PajskComponent,
+        komitmen: r.komitmen ?? undefined, sumbangan: r.sumbangan ?? undefined, note: r.note,
+      })));
+      if (rows.length < 1000) return out;
+    }
+  }
+
+  async savePajskAssessments(schoolId: string, year: number, rows: PajskAssessmentInput[]): Promise<number> {
+    return (await run(this.db.rpc('save_pajsk_assessments', {
+      p_school: schoolId, p_year: year,
+      p_rows: rows.map((r) => ({ student_id: r.studentId, component: r.component, komitmen: r.komitmen ?? null, sumbangan: r.sumbangan ?? null, note: r.note })),
+    }))) as number;
   }
 
   // ---- year-end -------------------------------------------------------------

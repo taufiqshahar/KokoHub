@@ -9,6 +9,7 @@ import type {
 } from '../domain/types';
 import type { UnitReview, UnitReviewInput } from '../domain/annual';
 import type { Certificate, PublicCertificate } from '../domain/certificates';
+import type { PajskAssessment, PajskRubric, PajskRubricRow } from '../domain/pajsk';
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 
 export interface AuthUser {
@@ -48,6 +49,7 @@ export type StudentInput = Omit<Student, 'id'> & { id?: string };
 export type ImageKind = 'meetings' | 'programs' | 'students' | 'logo';
 export type DemoPersona = 'admin' | 'teacher';
 export type PlatformInvoice = Invoice & { schoolName: string };
+export type PajskAssessmentInput = Omit<PajskAssessment, 'year'>;
 
 export interface Repo {
   readonly mode: 'demo' | 'supabase';
@@ -109,6 +111,14 @@ export interface Repo {
   revokeCertificate(id: string, reason: string): Promise<void>;
   /** Public — works without signing in (QR scan). Null when unknown. */
   verifyCertificate(token: string): Promise<PublicCertificate | null>;
+
+  // --- PAJSK (scores are computed client-side from records + these two inputs)
+  listPajskRubrics(schoolId: string): Promise<PajskRubricRow[]>;
+  /** Staff only. Saving without confirm clears any earlier confirmation. */
+  savePajskRubric(schoolId: string, year: number, rubric: PajskRubric, confirm: boolean): Promise<void>;
+  listPajskAssessments(schoolId: string, year: number): Promise<PajskAssessment[]>;
+  /** All-or-nothing batch; advisors may only assess members of units they advise. */
+  savePajskAssessments(schoolId: string, year: number, rows: PajskAssessmentInput[]): Promise<number>;
 
   // --- media
   uploadImage(schoolId: string, kind: ImageKind, blob: Blob): Promise<string>;

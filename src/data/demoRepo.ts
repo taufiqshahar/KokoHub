@@ -6,7 +6,7 @@ import type {
 } from '../domain/types';
 import {
   AppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type DemoPersona, type ImageKind,
-  type Member, type PlatformInvoice, type Repo, type StudentInput, type TeacherInput, type UnitInput,
+  type Member, type PajskAssessmentInput, type PlatformInvoice, type Repo, type StudentInput, type TeacherInput, type UnitInput,
 } from './repo';
 import { buildDemoDB, DEMO_DB_VERSION, DEMO_PLANS, DEMO_SELLER, DEMO_USERS, type DemoDB } from './seed';
 import {
@@ -15,6 +15,9 @@ import {
 } from '../domain/billing';
 import { validateReview, type UnitReview, type UnitReviewInput } from '../domain/annual';
 import { isCertificateToken, pendingCertificates, type Certificate, type PublicCertificate } from '../domain/certificates';
+import {
+  PAJSK_COMPONENTS, parseRubric, validateRubric, type PajskAssessment, type PajskRubric, type PajskRubricRow,
+} from '../domain/pajsk';
 
 const KEY = 'kokohub-demo-v1';
 const USER_KEY = 'kokohub-demo-user';
@@ -454,6 +457,61 @@ export class DemoRepo implements Repo {
     if (!c) return null;
     const { id: _i, programId: _p, studentId: _s, token: _t, revokedReason: _r, ...pub } = clone(c);
     return { ...pub, revoked: !!c.revokedAt };
+  }
+
+  // ---- PAJSK (mirrors save_pajsk_rubric / save_pajsk_assessments) -------------
+  async listPajskRubrics(): Promise<PajskRubricRow[]> {
+    await this.tick();
+    return clone(this.db.pajskRubrics ?? []).map((r) => ({ ...r, rubric: parseRubric(r.rubric) }));
+  }
+
+  async savePajskRubric(_s: string, year: number, rubric: PajskRubric, confirm: boolean): Promise<void> {
+    if (!this.isStaff()) throw new AppError('Hanya PK atau Setiausaha Kokurikulum boleh menukar rubrik PAJSK.', '42501');
+    const errs = validateRubric(rubric);
+    if (errs.length) throw new AppError(errs[0]!, '22023');
+    await this.tick();
+    const now = new Date().toISOString();
+    this.mutate((db) => {
+      const row: PajskRubricRow = { year, rubric: clone(rubric), confirmedAt: confirm ? now : undefined, updatedAt: now };
+      db.pajskRubrics = [...(db.pajskRubrics ?? []).filter((r) => r.year !== year), row];
+    });
+  }
+
+  async listPajskAssessments(_s: string, year: number): Promise<PajskAssessment[]> {
+    await this.tick();
+    return clone((this.db.pajskAssessments ?? []).filter((a) => a.year === year));
+  }
+
+  async savePajskAssessments(_s: string, year: number, rows: PajskAssessmentInput[]): Promise<number> {
+    if (!this.role()) throw deny();
+    const staff = this.isStaff();
+    const existing = this.db.pajskAssessments ?? [];
+    const same = (a: { studentId: string; component: string }, b: { studentId: string; component: string }) =>
+      a.studentId === b.studentId && a.component === b.component;
+    // Validate the whole batch first: all-or-nothing like the RPC.
+    for (const r of rows) {
+      if (!PAJSK_COMPONENTS.includes(r.component)) throw new AppError('Komponen PAJSK tidak sah.', '23514');
+      if (!this.db.students.some((s) => s.id === r.studentId)) throw new AppError('Murid tidak dijumpai di sekolah ini.', '23503');
+      for (const v of [r.komitmen, r.sumbangan]) {
+        if (v !== undefined && !(Number.isInteger(v) && v >= 0 && v <= 20)) throw new AppError('Markah di luar julat.', '23514');
+      }
+      if (r.note.trim().length > 300) throw new AppError('Catatan terlalu panjang (maks. 300 aksara).', '23514');
+      if (!staff) {
+        const m = this.db.memberships.find((x) => x.studentId === r.studentId && x.year === year && x.component === r.component);
+        if (!m || !this.canManageUnit(m.unitId)) throw new AppError('Anda hanya boleh menilai ahli unit yang anda nasihati.', '42501');
+      }
+      if (!existing.some((a) => a.year === year && same(a, r))) this.requireSubscription();
+    }
+    await this.tick();
+    this.mutate((db) => {
+      const list = (db.pajskAssessments ??= []);
+      for (const r of rows) {
+        const row: PajskAssessment = { ...r, year, note: r.note.trim() };
+        const i = list.findIndex((a) => a.year === year && same(a, r));
+        if (i >= 0) list[i] = row; else list.push(row);
+      }
+    });
+    return rows.length;
   }
 
   // ---- year-end -------------------------------------------------------------

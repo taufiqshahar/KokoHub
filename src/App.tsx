@@ -32,6 +32,8 @@ import { AnnualReports } from './pages/AnnualReports';
 import { Certificates } from './pages/Certificates';
 import { VerifyCertificate } from './pages/VerifyCertificate';
 import { CertificatePrint } from './print/CertificatePrint';
+import { Pajsk } from './pages/Pajsk';
+import { PajskSlipPrint } from './print/PajskSlipPrint';
 
 const ACTIVE_KEY = 'kokohub-active-school';
 
@@ -131,6 +133,7 @@ function Routes({ email }: { email: string }) {
   // Query-driven print views (one unit or all; cards by class, unit or student).
   if (path === '/laporan-tahunan/cetak') return needsData ? <Spinner /> : <AnnualReportPrint unit={query.get('unit') ?? 'semua'} />;
   if (path === '/kad-keahlian/cetak') return needsData ? <Spinner /> : <MembershipCardPrint query={query} />;
+  if (path === '/pajsk/cetak') return needsData ? <Spinner /> : <PajskSlipPrint query={query} />;
   const certPrint = match('/opr/:id/sijil/cetak', path);
   if (certPrint) return needsData ? <Spinner /> : <CertificatePrint programId={certPrint.id!} certId={query.get('id') ?? undefined} />;
 
@@ -155,6 +158,7 @@ function Routes({ email }: { email: string }) {
   else if ((params = match('/opr/:id/sijil', path))) page = <Certificates key={params.id} programId={params.id!} />;
   else if (path === '/unit') page = <UnitProfile unitId={query.get('id') ?? undefined} initialTab={query.get('tab') ?? undefined} />;
   else if (path === '/laporan-tahunan') page = <AnnualReports />;
+  else if (path === '/pajsk') page = <Pajsk initialTab={query.get('tab') ?? undefined} />;
   else if (path === '/murid') page = <StudentsTeachers />;
   else if (path === '/import') page = <ImportStudents />;
   else if (path === '/profil-murid') page = <StudentProfile id={query.get('id') ?? undefined} />;
