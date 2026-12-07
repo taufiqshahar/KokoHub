@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { repo } from '../data';
 import { useSchool } from '../state';
 import {
-  coverageFor, formatRM, INVOICE_LABEL, invoiceDisplay, METHOD_LABEL, planPricing, planSaving, SUBSCRIPTION_LABEL,
+  coverageFor, formatRM, INVOICE_LABEL, invoiceDisplay, METHOD_LABEL, PLAN_LABEL, planPricing, planSaving, SUBSCRIPTION_LABEL,
   subscriptionStatus, validateBillTo, type BillingPlan, type BillToInput, type Invoice, type PaymentMethod,
 } from '../domain/billing';
 import { formatDateShort } from '../domain/format';
@@ -21,6 +21,14 @@ const FEATURES = [
   'Naik tahun, arkib tahunan & log audit',
   'Sokongan melalui e-mel',
 ];
+/** Pro adds the official PAJSK output; computing and exporting marks is on every plan. */
+const PRO_FEATURES = [
+  'Semua dalam Pelan Asas',
+  'Markah PAJSK ikut jadual KPM, dikira automatik',
+  'Pengesahan rubrik PAJSK oleh PK',
+  'Slip PAJSK tanpa tanda DRAF, 2 murid sehelai',
+];
+const featuresFor = (tier: BillingPlan['tier']) => (tier === 'basic' ? FEATURES : PRO_FEATURES);
 
 const STATE_COLOR = { trial: '#2563eb', active: '#059669', grace: '#d97706', expired: '#dc2626' } as const;
 const day = (iso?: string) => (iso ? formatDateShort(iso.slice(0, 10)) : '—');
@@ -95,7 +103,7 @@ export function Billing() {
           <div style={{ flex: 1, minWidth: 220 }}>
             <div className="row">
               <span className="big">{SUBSCRIPTION_LABEL[sub.state]}</span>
-              <Badge color={STATE_COLOR[sub.state]}>{school.plan === 'trial' ? 'Percubaan 30 hari' : 'Pelan Sekolah'}</Badge>
+              <Badge color={STATE_COLOR[sub.state]}>{school.plan === 'trial' ? 'Percubaan 30 hari (semua ciri Pro)' : PLAN_LABEL[school.plan]}</Badge>
             </div>
             <p className="muted" style={{ margin: '4px 0 0' }}>
               {lifetime && 'Langganan tanpa tarikh tamat.'}
@@ -117,21 +125,23 @@ export function Billing() {
           Bayar awal tidak merugikan — tempoh baharu bermula <b>selepas</b> tarikh tamat semasa.
           Sekolah yang memerlukan Pesanan Tempatan (LO) boleh menjana sebut harga dahulu.
           Peringatan e-mel dihantar kepada Setiausaha & PK 14, 7 dan 1 hari sebelum tamat; resit dihantar sebaik bayaran diterima.
+          Naik taraf ke <b>Pro</b> berkuat kuasa sebaik bayaran diterima.
         </p>
         <div className="plans">
           {plans.map((p) => {
             const price = planPricing(p);
             const saving = planSaving(p, plans);
             return (
-              <Card key={p.code} className={`plan ${saving ? 'featured' : ''}`} pad={false}>
-                {saving > 0 && <span className="ribbon">Jimat {formatRM(saving)}</span>}
+              <Card key={p.code} className={`plan ${saving ? 'featured' : ''} ${p.tier === 'pro' ? 'pro' : ''}`} pad={false}>
+                {saving > 0 ? <span className="ribbon">Jimat {formatRM(saving)}</span>
+                  : p.tier === 'pro' ? <span className="ribbon">Disyorkan · PAJSK</span> : null}
                 <div>
                   <strong className="plan-name">{p.name}</strong>
                   {p.description && <p className="muted" style={{ margin: '4px 0 0', fontSize: 13 }}>{p.description}</p>}
                 </div>
                 <div className="price">{formatRM(price.total)}<small> / {price.years === 1 ? 'tahun' : `${price.years} tahun`}</small></div>
                 <small className="muted">≈ {formatRM(price.perMonth)} sebulan{price.tax ? ` · termasuk cukai ${formatRM(price.tax)}` : ''}</small>
-                <ul>{FEATURES.map((f) => <li key={f}>{f}</li>)}</ul>
+                <ul>{featuresFor(p.tier).map((f) => <li key={f}>{f}</li>)}</ul>
                 {isAdmin ? (
                   <div className="stack" style={{ gap: 8, marginTop: 'auto' }}>
                     <Button icon="check" onClick={() => setOrder({ plan: p, method: 'online' })}>Bayar sekarang (FPX / DuitNow)</Button>

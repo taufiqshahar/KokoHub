@@ -6,9 +6,11 @@ import type {
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 import type { UnitReview, UnitReviewInput } from '../domain/annual';
 import { isCertificateToken, type Certificate, type PublicCertificate } from '../domain/certificates';
-import { parseRubric, type PajskAssessment, type PajskComponent, type PajskRubric, type PajskRubricRow } from '../domain/pajsk';
 import {
-  AppError, type PajskAssessmentInput, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
+  isCurrentRubric, parseRubric, type PajskAssessment, type PajskComponent, type PajskExtra, type PajskRubric, type PajskRubricRow,
+} from '../domain/pajsk';
+import {
+  AppError, type PajskAssessmentInput, type PajskExtraInput, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
   type Repo, type StudentInput, type TeacherInput, type UnitInput,
 } from './repo';
 
@@ -87,13 +89,20 @@ const meetingPayload = (m: MeetingInput) => ({
   attendance: m.attendance.map((a) => ({ student_id: a.studentId, present: a.present })),
 });
 
+/** Only non-default jenis penglibatan is kept, so most programmes carry an empty map. */
+function involvementMap(rows: Row[]): Record<string, 1 | 2 | 3> | undefined {
+  const out: Record<string, 1 | 2 | 3> = {};
+  for (const x of rows) if (x.involvement === 2 || x.involvement === 3) out[x.student_id] = x.involvement;
+  return Object.keys(out).length ? out : undefined;
+}
+
 const programPayload = (schoolId: string, p: ProgramInput) => ({
   id: p.id ?? null, school_id: schoolId, year: p.year, type: p.type, name: p.name, level: p.level,
   pajsk_tier: p.pajskTier ?? '', start_date: p.startDate, end_date: p.endDate ?? '',
   start_time: p.startTime ?? '', end_time: p.endTime ?? '', venue: p.venue, organizer: p.organizer ?? '',
   component: p.component ?? '', unit_id: p.unitId ?? '', summary: p.summary ?? '',
   prepared_by_name: p.preparedByName, prepared_by_title: p.preparedByTitle ?? '', photos: p.photos,
-  participant_ids: p.participantIds, teacher_ids: p.teacherIds,
+  participant_ids: p.participantIds, involvement: p.involvement ?? {}, teacher_ids: p.teacherIds,
   achievements: p.achievements.map((a) => ({
     placement: a.placement, kind: a.kind, category: a.category ?? '', event: a.event ?? '', student_ids: a.studentIds,
   })),
@@ -383,7 +392,10 @@ export class SupabaseRepo implements Repo {
   // ---- PAJSK ------------------------------------------------------------------
   async listPajskRubrics(schoolId: string): Promise<PajskRubricRow[]> {
     const rows = await run(this.db.from('pajsk_rubrics').select('year, rubric, confirmed_at, updated_at').eq('school_id', schoolId));
-    return (rows as Row[]).map((r) => ({ year: r.year, rubric: parseRubric(r.rubric), confirmedAt: und(r.confirmed_at), updatedAt: r.updated_at }));
+    return (rows as Row[]).map((r) => ({
+      year: r.year, rubric: parseRubric(r.rubric), confirmedAt: und(r.confirmed_at), updatedAt: r.updated_at,
+      legacy: !isCurrentRubric(r.rubric),
+    }));
   }
 
   async savePajskRubric(schoolId: string, year: number, rubric: PajskRubric, confirm: boolean): Promise<void> {
@@ -394,11 +406,11 @@ export class SupabaseRepo implements Repo {
     const out: PajskAssessment[] = [];
     for (let from = 0; ; from += 1000) {
       const rows = (await run(this.db.from('pajsk_assessments')
-        .select('student_id, year, component, komitmen, sumbangan, note')
+        .select('student_id, year, component, komitmen, sumbangan, aktif, note')
         .eq('school_id', schoolId).eq('year', year).order('id').range(from, from + 999))) as Row[];
       out.push(...rows.map((r) => ({
         studentId: r.student_id, year: r.year, component: r.component as PajskComponent,
-        komitmen: r.komitmen ?? undefined, sumbangan: r.sumbangan ?? undefined, note: r.note,
+        komitmen: r.komitmen ?? undefined, sumbangan: r.sumbangan ?? undefined, aktif: !!r.aktif, note: r.note,
       })));
       if (rows.length < 1000) return out;
     }
@@ -407,7 +419,28 @@ export class SupabaseRepo implements Repo {
   async savePajskAssessments(schoolId: string, year: number, rows: PajskAssessmentInput[]): Promise<number> {
     return (await run(this.db.rpc('save_pajsk_assessments', {
       p_school: schoolId, p_year: year,
-      p_rows: rows.map((r) => ({ student_id: r.studentId, component: r.component, komitmen: r.komitmen ?? null, sumbangan: r.sumbangan ?? null, note: r.note })),
+      p_rows: rows.map((r) => ({
+        student_id: r.studentId, component: r.component, komitmen: r.komitmen ?? null, sumbangan: r.sumbangan ?? null,
+        aktif: r.aktif, note: r.note,
+      })),
+    }))) as number;
+  }
+
+  async listPajskExtras(schoolId: string, year: number): Promise<PajskExtra[]> {
+    const out: PajskExtra[] = [];
+    for (let from = 0; ; from += 1000) {
+      const rows = (await run(this.db.from('pajsk_extras')
+        .select('student_id, year, element, marks, note')
+        .eq('school_id', schoolId).eq('year', year).order('id').range(from, from + 999))) as Row[];
+      out.push(...rows.map((r) => ({ studentId: r.student_id, year: r.year, element: r.element, marks: r.marks, note: r.note })));
+      if (rows.length < 1000) return out;
+    }
+  }
+
+  async savePajskExtras(schoolId: string, year: number, rows: PajskExtraInput[]): Promise<number> {
+    return (await run(this.db.rpc('save_pajsk_extras', {
+      p_school: schoolId, p_year: year,
+      p_rows: rows.map((r) => ({ student_id: r.studentId, element: r.element, marks: r.marks, note: r.note })),
     }))) as number;
   }
 
@@ -432,7 +465,7 @@ export class SupabaseRepo implements Repo {
   async listPrograms(schoolId: string, year: number): Promise<Program[]> {
     const rows = await run(
       this.db.from('programs')
-        .select('*, program_participants(student_id), program_teachers(teacher_id), achievements(*, achievement_students(student_id))')
+        .select('*, program_participants(student_id, involvement), program_teachers(teacher_id), achievements(*, achievement_students(student_id))')
         .eq('school_id', schoolId).eq('year', year).order('start_date', { ascending: false }),
     );
     return (rows as Row[]).map((r) => ({
@@ -442,6 +475,7 @@ export class SupabaseRepo implements Repo {
       summary: und(r.summary), preparedByName: r.prepared_by_name, preparedByTitle: und(r.prepared_by_title),
       photos: r.photos ?? [], createdAt: r.created_at,
       participantIds: (r.program_participants as Row[]).map((x) => x.student_id),
+      involvement: involvementMap(r.program_participants as Row[]),
       teacherIds: (r.program_teachers as Row[]).map((x) => x.teacher_id),
       achievements: (r.achievements as Row[])
         .sort((a, b) => a.sort - b.sort)

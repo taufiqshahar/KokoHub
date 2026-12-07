@@ -168,6 +168,8 @@ export interface ProgramInput {
   preparedByTitle?: string;
   photos: string[];
   participantIds: string[];
+  /** PAJSK jenis penglibatan per participant (1 peserta, 2 AJK/teknikal/persembahan, 3 penyokong); absent = 1. */
+  involvement?: Record<string, 1 | 2 | 3>;
   teacherIds: string[];
   achievements: AchievementInput[];
 }

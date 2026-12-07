@@ -6,17 +6,18 @@ import type {
 } from '../domain/types';
 import {
   AppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type DemoPersona, type ImageKind,
-  type Member, type PajskAssessmentInput, type PlatformInvoice, type Repo, type StudentInput, type TeacherInput, type UnitInput,
+  type Member, type PajskAssessmentInput, type PajskExtraInput, type PlatformInvoice, type Repo, type StudentInput, type TeacherInput, type UnitInput,
 } from './repo';
 import { buildDemoDB, DEMO_DB_VERSION, DEMO_PLANS, DEMO_SELLER, DEMO_USERS, type DemoDB } from './seed';
 import {
-  coverageFor, subscriptionStatus, validateBillTo, type BillingPlan, type BillToInput, type Invoice,
+  coverageFor, hasProFeatures, subscriptionStatus, validateBillTo, type BillingPlan, type BillToInput, type Invoice,
   type PaymentMethod, type PlatformNotification, type PlatformSettings,
 } from '../domain/billing';
 import { validateReview, type UnitReview, type UnitReviewInput } from '../domain/annual';
 import { isCertificateToken, pendingCertificates, type Certificate, type PublicCertificate } from '../domain/certificates';
 import {
-  PAJSK_COMPONENTS, parseRubric, validateRubric, type PajskAssessment, type PajskRubric, type PajskRubricRow,
+  isCurrentRubric, PAJSK_COMPONENTS, PAJSK_EXTRA_ELEMENTS, parseRubric, validateRubric,
+  type PajskAssessment, type PajskExtra, type PajskRubric, type PajskRubricRow,
 } from '../domain/pajsk';
 
 const KEY = 'kokohub-demo-v1';
@@ -462,13 +463,16 @@ export class DemoRepo implements Repo {
   // ---- PAJSK (mirrors save_pajsk_rubric / save_pajsk_assessments) -------------
   async listPajskRubrics(): Promise<PajskRubricRow[]> {
     await this.tick();
-    return clone(this.db.pajskRubrics ?? []).map((r) => ({ ...r, rubric: parseRubric(r.rubric) }));
+    return clone(this.db.pajskRubrics ?? []).map((r) => ({ ...r, rubric: parseRubric(r.rubric), legacy: !isCurrentRubric(r.rubric) }));
   }
 
   async savePajskRubric(_s: string, year: number, rubric: PajskRubric, confirm: boolean): Promise<void> {
     if (!this.isStaff()) throw new AppError('Hanya PK atau Setiausaha Kokurikulum boleh menukar rubrik PAJSK.', '42501');
     const errs = validateRubric(rubric);
     if (errs.length) throw new AppError(errs[0]!, '22023');
+    if (confirm && !hasProFeatures(this.db.school)) {
+      throw new AppError('Pengesahan rubrik PAJSK tersedia dalam Pelan Pro. Rubrik disimpan sebagai draf.', 'KH403');
+    }
     await this.tick();
     const now = new Date().toISOString();
     this.mutate((db) => {
@@ -506,10 +510,38 @@ export class DemoRepo implements Repo {
     this.mutate((db) => {
       const list = (db.pajskAssessments ??= []);
       for (const r of rows) {
-        const row: PajskAssessment = { ...r, year, note: r.note.trim() };
+        const row: PajskAssessment = { ...r, aktif: !!r.aktif, year, note: r.note.trim() };
         const i = list.findIndex((a) => a.year === year && same(a, r));
         if (i >= 0) list[i] = row; else list.push(row);
       }
+    });
+    return rows.length;
+  }
+
+  async listPajskExtras(_s: string, year: number): Promise<PajskExtra[]> {
+    await this.tick();
+    return clone((this.db.pajskExtras ?? []).filter((e) => e.year === year));
+  }
+
+  async savePajskExtras(_s: string, year: number, rows: PajskExtraInput[]): Promise<number> {
+    if (!this.isStaff()) throw new AppError('Hanya PK atau Setiausaha Kokurikulum boleh merekod ekstra kurikulum.', '42501');
+    const existing = this.db.pajskExtras ?? [];
+    for (const r of rows) {
+      if (!this.db.students.some((s) => s.id === r.studentId)) throw new AppError('Murid tidak dijumpai di sekolah ini.', '23503');
+      if (r.element === null) continue;
+      if (!PAJSK_EXTRA_ELEMENTS.includes(r.element)) throw new AppError('Elemen ekstra kurikulum tidak sah.', '23514');
+      if (!(Number.isInteger(r.marks) && r.marks >= 0 && r.marks <= 20)) throw new AppError('Markah di luar julat.', '23514');
+      if (r.note.trim().length > 300) throw new AppError('Catatan terlalu panjang (maks. 300 aksara).', '23514');
+      if (!existing.some((e) => e.year === year && e.studentId === r.studentId)) this.requireSubscription();
+    }
+    await this.tick();
+    this.mutate((db) => {
+      let list = (db.pajskExtras ??= []);
+      for (const r of rows) {
+        list = list.filter((e) => !(e.year === year && e.studentId === r.studentId));
+        if (r.element) list.push({ studentId: r.studentId, year, element: r.element, marks: r.marks, note: r.note.trim() });
+      }
+      db.pajskExtras = list;
     });
     return rows.length;
   }
@@ -556,6 +588,11 @@ export class DemoRepo implements Repo {
     return this.mutate((db) => {
       const achievers = input.achievements.flatMap((a) => a.studentIds);
       const participantIds = [...new Set([...input.participantIds, ...achievers])];
+      // Mirrors save_program: only jenis II/III of listed participants is kept; placed students are jenis I.
+      const placed = new Set(achievers);
+      const involvement = Object.fromEntries(Object.entries(input.involvement ?? {})
+        .filter(([sid, v]) => (v === 2 || v === 3) && participantIds.includes(sid) && !placed.has(sid)));
+      input = { ...input, involvement: Object.keys(involvement).length ? involvement : undefined };
       if (input.id) {
         const i = db.programs.findIndex((x) => x.id === input.id);
         if (i === -1) throw new AppError('OPR tidak dijumpai.', 'P0002');

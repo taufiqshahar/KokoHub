@@ -31,7 +31,7 @@ select accept_invites() \g /dev/null
 select t_login(:qayum, 'qayum@sekolah-q.edu.my');
 select create_school('sk q', 'rendah', 2026::smallint, 'Qayum Admin') \g /dev/null
 
-\set rubric '''{"version":1,"max":{"jawatan":10,"peringkat":20,"komitmen":10,"sumbangan":10,"kehadiran":40,"pencapaian":20}}'''
+\set rubric '''{"version":2,"max":{"jawatan":10,"peringkat":20,"komitmen":10,"sumbangan":10,"kehadiran":40,"pencapaian":20}}'''
 
 -- 1. Rubric --------------------------------------------------------------------
 select t_login(:omar, 'omar@sekolah-p.edu.my');
@@ -41,9 +41,10 @@ select t_expect_fail(format($q$select save_pajsk_rubric('%s', 2026::smallint, %L
 
 select t_login(:nora, 'nora@sekolah-p.edu.my');
 select t_expect_fail(format($q$select save_pajsk_rubric('%s', 2026::smallint, '[]'::jsonb, false)$q$, :'sp'), 'rubric must be an object');
-select t_expect_fail(format($q$select save_pajsk_rubric('%s', 2026::smallint, '{"version":2,"max":{}}'::jsonb, false)$q$, :'sp'), 'unknown rubric version rejected');
+select t_expect_fail(format($q$select save_pajsk_rubric('%s', 2026::smallint, '{"version":3,"max":{}}'::jsonb, false)$q$, :'sp'), 'unknown rubric version rejected');
+select t_expect_fail(format($q$select save_pajsk_rubric('%s', 2026::smallint, '{"version":1,"max":{}}'::jsonb, false)$q$, :'sp'), 'old (unverified) rubric format can no longer be saved');
 select t_expect_fail(format($q$select save_pajsk_rubric('%s', 2026::smallint, %L::jsonb, false)$q$, :'sp',
-  json_build_object('version', 1, 'max', json_build_object(), 'pad', repeat('x', 20000))::text), 'oversized rubric rejected');
+  json_build_object('version', 2, 'max', json_build_object(), 'pad', repeat('x', 40000))::text), 'oversized rubric rejected');
 select save_pajsk_rubric(:'sp', 2026::smallint, :rubric::jsonb, false) \g /dev/null
 select t_assert((select confirmed_at is null and updated_by = :nora::uuid from pajsk_rubrics where school_id = :'sp'), 'draft rubric saved, not confirmed');
 select save_pajsk_rubric(:'sp', 2026::smallint, :rubric::jsonb, true) \g /dev/null

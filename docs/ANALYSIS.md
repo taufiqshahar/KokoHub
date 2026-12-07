@@ -112,7 +112,7 @@ Pelayar (React SPA, statik)
 | 3 | ✅ **Sijil** — siap: penyertaan/pencapaian dijana daripada OPR (idempotent), snapshot tidak boleh diubah, siri `SJL-tahun-0001`, QR pengesahan awam (tanpa log masuk, hanya medan bercetak), batal + jana semula, nama Pengetua/PK di Tetapan | Ciri jualan yang kelihatan; ibu bapa imbas QR = pemasaran percuma | S |
 | 4 | **Portal Murid** (log masuk selamat: kod sekali guna/QR dari guru, **bukan** No. KP) + pendaftaran unit dengan had keahlian | Kurangkan kerja guru di awal tahun | M |
 | 5 | **Semakan rekod luar murid** (sahkan/tolak/kembalikan) | Lengkapkan profil PAJSK | M |
-| 6 | ✅ **Enjin markah PAJSK** — siap: 6 elemen (jawatan, peringkat, komitmen, sumbangan, kehadiran, pencapaian), 4 dikira automatik daripada rekod, purata 2 komponen terbaik → /100 → gred A–E/TL; rubrik boleh diubah per sekolah per tahun dengan aliran sahkan (edit = batal pengesahan, slip DRAF); grid penilaian guru penasihat; slip A4 & CSV. **Nilai jadual lalai perlu disemak dengan Garis Panduan PAJSK KPM terkini sebelum disahkan.** | Pembeza utama berbanding pesaing | M |
+| 6 | ✅ **Enjin markah PAJSK** — siap: 6 elemen (jawatan, peringkat, komitmen, sumbangan, kehadiran, pencapaian), 4 dikira automatik daripada rekod, purata 2 komponen terbaik → /100 → gred A–E/TL; rubrik boleh diubah per sekolah per tahun dengan aliran sahkan (edit = batal pengesahan, slip DRAF); grid penilaian guru penasihat; slip A4 & CSV. Jadual lalai kini ikut Garis Panduan PAJSK-SM KPM (lihat [PAJSK.md](PAJSK.md)), termasuk ekstra kurikulum dan jenis penglibatan I/II/III. Pengesahan rubrik & slip rasmi = Pelan Pro. | Pembeza utama berbanding pesaing | M |
 | 7 | **e-Fail** (minit, takwim, AJK; bucket sedia ada) | Pematuhan audit nazir | S |
 | 8 | **Notifikasi Telegram/WhatsApp** (laporan baharu, unit lewat) | Penglibatan harian | S |
 | 9 | **Galeri & Buletin** awam | Pemasaran sekolah | S |
@@ -128,7 +128,7 @@ Pelayar (React SPA, statik)
 |-------|-------|-----------|
 | Percubaan | Percuma 30 hari | Semua fungsi teras |
 | Sekolah | **RM199–299 / tahun** | Fungsi teras, 5 GB gambar, sokongan e-mel |
-| Sekolah Pro | RM399–499 / tahun | + PAJSK, sijil, portal murid, Telegram |
+| Sekolah Pro | **RM449 / tahun** (RM1,099 / 3 tahun) — dilaksanakan | + PAJSK rasmi (pengesahan rubrik, slip tanpa DRAF); kemudian portal murid, Telegram |
 | PPD / JPN | Rundingan (cth. RM150/sekolah/tahun, min. 20 sekolah) | + dashboard daerah, latihan, SLA |
 
 **Kenapa naikkan daripada RM25/50:**

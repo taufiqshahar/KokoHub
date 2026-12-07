@@ -30,7 +30,7 @@ update schools set system_name = 'KokoHub SMK Bayar' where id = :'sc';
 select t_assert((select system_name = 'KokoHub SMK Bayar' from schools where id = :'sc'), 'admin can still edit profile columns');
 
 -- 2. Invoices ----------------------------------------------------------------
-select t_assert((select count(*) = 2 from billing_plans), 'active plans visible');
+select t_assert((select count(*) = 4 from billing_plans), 'active plans visible (Asas + Pro)');
 select t_login(:guru, 'guru@sekolah-c.edu.my');
 select t_expect_fail(format($q$select billing_create_invoice('%s', 'sekolah-1y', 'online', '{"name":"SMK Bayar","email":"a@b.my"}')$q$, :'sc'), 'teacher cannot issue invoice');
 

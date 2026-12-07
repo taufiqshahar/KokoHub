@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addMonths, coverageFor, formatRM, invoiceDisplay, needsRenewalNotice, planPricing, planSaving, subscriptionStatus, validateBillTo,
+  addMonths, coverageFor, formatRM, hasProFeatures, invoiceDisplay, needsRenewalNotice, planPricing, planSaving, subscriptionStatus, validateBillTo,
   type BillingPlan,
 } from './billing';
 
@@ -65,5 +65,17 @@ describe('coverage', () => {
   it('paying early keeps remaining days; paying late starts today', () => {
     expect(coverageFor(days(20), 12, NOW).start).toBe(days(20));
     expect(coverageFor(days(-30), 12, NOW).start).toBe(NOW.toISOString());
+  });
+});
+
+describe('hasProFeatures (mirrors app.pajsk_official_allowed)', () => {
+  const now = new Date('2026-06-01T00:00:00Z');
+  it('trial, pro and ppd have Pro features until the subscription expires; basic never does', () => {
+    expect(hasProFeatures({ plan: 'trial', planExpiresAt: '2026-06-20T00:00:00Z' }, now)).toBe(true);
+    expect(hasProFeatures({ plan: 'pro', planExpiresAt: '2026-05-25T00:00:00Z' }, now)).toBe(true); // grace
+    expect(hasProFeatures({ plan: 'ppd' }, now)).toBe(true);
+    expect(hasProFeatures({ plan: 'basic', planExpiresAt: '2027-01-01T00:00:00Z' }, now)).toBe(false);
+    expect(hasProFeatures({ plan: 'pro', planExpiresAt: '2026-01-01T00:00:00Z' }, now)).toBe(false);
+    expect(hasProFeatures({ plan: 'trial', planExpiresAt: '2026-04-01T00:00:00Z' }, now)).toBe(false);
   });
 });

@@ -6,14 +6,16 @@ import { positionRank } from '../domain/constants';
 import type { BillingPlan, Invoice, PlatformNotification, PlatformSettings } from '../domain/billing';
 import type { UnitReview } from '../domain/annual';
 import type { Certificate } from '../domain/certificates';
-import type { PajskAssessment, PajskComponent, PajskRubricRow } from '../domain/pajsk';
+import type { PajskAssessment, PajskComponent, PajskExtra, PajskRubricRow } from '../domain/pajsk';
 
-export const DEMO_DB_VERSION = 2;
+export const DEMO_DB_VERSION = 3;
 
 /** Same catalogue as the billing migration seed. */
 export const DEMO_PLANS: BillingPlan[] = [
   { code: 'sekolah-1y', tier: 'basic', name: 'Sekolah · 1 tahun', description: 'Semua modul teras untuk seluruh sekolah, pengguna tanpa had.', periodMonths: 12, priceCents: 24900, taxRate: 0 },
   { code: 'sekolah-3y', tier: 'basic', name: 'Sekolah · 3 tahun', description: 'Bayar sekali untuk 3 tahun — jimat RM148 berbanding bayaran tahunan.', periodMonths: 36, priceCents: 59900, taxRate: 0 },
+  { code: 'pro-1y', tier: 'pro', name: 'Pro · 1 tahun', description: 'Semua modul teras + markah PAJSK rasmi: rubrik KPM disahkan dan slip tanpa tanda DRAF.', periodMonths: 12, priceCents: 44900, taxRate: 0 },
+  { code: 'pro-3y', tier: 'pro', name: 'Pro · 3 tahun', description: 'Pelan Pro untuk 3 tahun — jimat RM248 berbanding bayaran tahunan.', periodMonths: 36, priceCents: 109900, taxRate: 0 },
 ];
 
 export const DEMO_SELLER: PlatformSettings = {
@@ -45,6 +47,7 @@ export interface DemoDB {
   certificates?: Certificate[];
   pajskRubrics?: PajskRubricRow[];
   pajskAssessments?: PajskAssessment[];
+  pajskExtras?: PajskExtra[];
 }
 
 export const DEMO_USERS = {
@@ -246,7 +249,9 @@ export function buildDemoDB(year = 2026): DemoDB {
       summary: 'Pasukan bola jaring layak ke separuh akhir dan memperoleh tempat keempat keseluruhan.',
       preparedByName: teachers[4]!.name, preparedByTitle: 'GURU PENASIHAT BOLA JARING',
       photos: [demoPhoto('Perlawanan Pembukaan', 300), demoPhoto('Pasukan Sekolah', 10)],
-      participantIds: bjMembers.slice(0, 10), teacherIds: [teachers[4]!.id],
+      participantIds: bjMembers.slice(0, 12), teacherIds: [teachers[4]!.id],
+      // Two reserves ran the bench and scoreboard (jenis II); the rest played or were placed.
+      involvement: Object.fromEntries(bjMembers.slice(10, 12).map((s) => [s, 2 as const])),
       achievements: [{ placement: 'keempat', kind: 'berkumpulan', category: 'BAWAH 15 TAHUN', event: 'BOLA JARING', studentIds: bjMembers.slice(0, 7) }],
       createdAt: '2026-09-21T09:00:00.000Z',
     },
@@ -257,8 +262,20 @@ export function buildDemoDB(year = 2026): DemoDB {
     .filter((m) => m.component !== 'RS' && rand() < 0.75)
     .map((m) => ({
       studentId: m.studentId, year, component: m.component as PajskComponent,
-      komitmen: 5 + Math.floor(rand() * 6), sumbangan: 4 + Math.floor(rand() * 7), note: '',
+      komitmen: 4 + Math.floor(rand() * 7), sumbangan: [5, 8, 10][Math.floor(rand() * 3)]!, aktif: m.positionRank === 99 && rand() < 0.6, note: '',
     }));
+
+  // Ekstra kurikulum: a few prefects, librarians and NILAM readers.
+  const extraKinds: Array<[PajskExtra['element'], number, string]> = [
+    ['perkhidmatan', 7, 'Pengawas sekolah'], ['perkhidmatan', 6, 'Pengawas pusat sumber'], ['nilam', 5, 'NILAM 3 bintang peringkat sekolah'],
+    ['khidmat_masyarakat', 3, 'Gotong-royong kampung, 3 aktiviti'],
+  ];
+  const pajskExtras: PajskExtra[] = students
+    .filter(() => rand() < 0.2)
+    .map((st) => {
+      const [element, marks, note] = extraKinds[Math.floor(rand() * extraKinds.length)]!;
+      return { studentId: st.id, year, element, marks, note };
+    });
 
   return {
     version: DEMO_DB_VERSION, school,
@@ -268,7 +285,7 @@ export function buildDemoDB(year = 2026): DemoDB {
     ],
     teachers, units, advisors, students, memberships, meetings, programs,
     invoices: [], invoiceSeq: 0,
-    pajskAssessments,
+    pajskAssessments, pajskExtras,
     // One verified review so the year-end screens show every state in the demo.
     reviews: [{
       id: id('r'), unitId: catur.id, year, status: 'disahkan', verifiedAt: '2026-10-20T03:00:00.000Z', updatedAt: '2026-10-20T03:00:00.000Z',

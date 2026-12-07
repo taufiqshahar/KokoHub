@@ -491,12 +491,16 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .pajsk-slip .doc-title { margin: 0; padding: 4px 8px; font-size: 10.5pt; }
 .slip-marks th { font-size: 7.6pt; line-height: 1.15; }
 .slip-marks tr.counted td { background: #f0fdfa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.slip-result { display: grid; grid-template-columns: 1fr 1fr 90px; border: .3mm solid #0f766e; border-radius: 2mm; overflow: hidden; }
+.slip-result { display: grid; grid-template-columns: 1.6fr .7fr 1fr 80px; border: .3mm solid #0f766e; border-radius: 2mm; overflow: hidden; }
 .slip-result > div { padding: 2mm 3mm; display: flex; gap: 2mm; align-items: baseline; }
 .slip-result > div + div { border-left: .3mm solid #0f766e; }
 .slip-result b { font-size: 14pt; }
 .slip-result .grade { background: #0f766e; color: #fff; justify-content: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .slip-evidence { margin: 0; font-size: 7.4pt; color: #475569; }
+.kpm-guide { margin: 8px 0 4px; font-size: 13px; }
+.kpm-guide summary { cursor: pointer; color: var(--brand); font-weight: 600; }
+.kpm-guide ul { margin: 4px 0 0; padding-left: 18px; columns: 2; column-gap: 16px; }
+.kpm-guide .grid > div:last-child ul { columns: 1; }
 .slip-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; margin-top: auto; font-size: 8.5pt; text-align: center; }
 .slip-sign .line { display: block; border-top: .3mm dotted #111; margin: 6mm 6mm 1mm; }
 .pajsk-slip .doc-foot { font-size: 7pt; }

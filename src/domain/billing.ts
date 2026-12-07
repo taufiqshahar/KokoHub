@@ -86,6 +86,20 @@ export function subscriptionStatus(school: Pick<School, 'plan' | 'planExpiresAt'
   return { ...base, state: 'expired', daysLeft: 0 };
 }
 
+/**
+ * Pro features (PAJSK rubric confirmation and slips without the DRAF mark).
+ * Mirrors app.pajsk_official_allowed(): Pro and PPD plans, and every trial
+ * (a "reverse trial": schools see the full product, then choose a plan).
+ */
+export const PRO_TIERS: ReadonlyArray<School['plan']> = ['trial', 'pro', 'ppd'];
+export function hasProFeatures(school: Pick<School, 'plan' | 'planExpiresAt'>, now = new Date()): boolean {
+  return PRO_TIERS.includes(school.plan) && subscriptionStatus(school, now).state !== 'expired';
+}
+
+export const PLAN_LABEL: Record<School['plan'], string> = {
+  trial: 'Percubaan', basic: 'Pelan Asas', pro: 'Pelan Pro', ppd: 'Pelan PPD',
+};
+
 /** Banner only when it matters: trial's last week, grace, expired. */
 export function needsRenewalNotice(s: SubscriptionStatus): boolean {
   if (s.state === 'grace' || s.state === 'expired') return true;

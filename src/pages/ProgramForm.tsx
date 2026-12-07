@@ -8,6 +8,7 @@ import {
 import { todayISO } from '../domain/format';
 import type { AchievementInput, Component, ProgramInput, ProgramType } from '../domain/types';
 import { hasErrors, validateProgram, type Errors } from '../domain/validation';
+import { INVOLVEMENT_LABEL, INVOLVEMENTS, type Involvement } from '../domain/pajsk';
 import { prepareImage } from '../lib/image';
 import { navigate } from '../lib/router';
 import { Button, Card, Empty, Field, Input, Modal, PageHeader, Photo, Segmented, Textarea, errMsg, useToast } from '../ui/kit';
@@ -143,6 +144,7 @@ export function ProgramForm({ id }: { id?: string }) {
             Tambah semua ahli unit ({unitMembers.length})
           </Button>
         )}
+        {f.participantIds.length > 0 && <InvolvementPicker f={f} setF={setF} name={(sid) => studentById.get(sid)?.name ?? sid} />}
       </Card>
 
       <Card title={<><span className="step">3</span> Pencapaian</>} actions={<span className="hint">Pilihan</span>}>
@@ -245,5 +247,43 @@ export function ProgramForm({ id }: { id?: string }) {
         </Modal>
       )}
     </div>
+  );
+}
+
+/**
+ * Jenis penglibatan PAJSK per murid (KPM 3.1.2). Most participants are jenis I,
+ * so this stays folded and only lists the exceptions in its summary.
+ */
+function InvolvementPicker({ f, setF, name }: {
+  f: ProgramInput; setF: (fn: (p: ProgramInput) => ProgramInput) => void; name: (id: string) => string;
+}) {
+  const placed = new Set(f.achievements.flatMap((a) => a.studentIds));
+  const inv = f.involvement ?? {};
+  const others = f.participantIds.filter((sid) => !placed.has(sid) && (inv[sid] ?? 1) !== 1).length;
+  const setOne = (sid: string, v: Involvement) => setF((p) => {
+    const next = { ...(p.involvement ?? {}) };
+    if (v === 1) delete next[sid]; else next[sid] = v;
+    return { ...p, involvement: Object.keys(next).length ? next : undefined };
+  });
+  return (
+    <details className="kpm-guide">
+      <summary>Jenis penglibatan PAJSK{others ? ` · ${others} murid bukan peserta` : ' · semua peserta (I)'}</summary>
+      <p className="hint" style={{ margin: '4px 0' }}>{INVOLVEMENTS.map((t) => INVOLVEMENT_LABEL[t]).join(' · ')}. Murid yang mendapat tempat sentiasa dikira I.</p>
+      <table className="table compact">
+        <tbody>
+          {f.participantIds.map((sid) => (
+            <tr key={sid}>
+              <td>{name(sid)}</td>
+              <td>
+                <select className="input" value={placed.has(sid) ? 1 : (inv[sid] ?? 1)} disabled={placed.has(sid)}
+                  aria-label={`Jenis penglibatan ${name(sid)}`} onChange={(e) => setOne(sid, Number(e.target.value) as Involvement)}>
+                  {INVOLVEMENTS.map((t) => <option key={t} value={t}>{INVOLVEMENT_LABEL[t]}</option>)}
+                </select>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }

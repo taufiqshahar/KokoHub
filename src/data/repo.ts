@@ -9,7 +9,7 @@ import type {
 } from '../domain/types';
 import type { UnitReview, UnitReviewInput } from '../domain/annual';
 import type { Certificate, PublicCertificate } from '../domain/certificates';
-import type { PajskAssessment, PajskRubric, PajskRubricRow } from '../domain/pajsk';
+import type { PajskAssessment, PajskExtra, PajskExtraElement, PajskRubric, PajskRubricRow } from '../domain/pajsk';
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 
 export interface AuthUser {
@@ -50,6 +50,8 @@ export type ImageKind = 'meetings' | 'programs' | 'students' | 'logo';
 export type DemoPersona = 'admin' | 'teacher';
 export type PlatformInvoice = Invoice & { schoolName: string };
 export type PajskAssessmentInput = Omit<PajskAssessment, 'year'>;
+/** element null = remove the student's ekstra kurikulum entry. */
+export type PajskExtraInput = { studentId: string; element: PajskExtraElement | null; marks: number; note: string };
 
 export interface Repo {
   readonly mode: 'demo' | 'supabase';
@@ -119,6 +121,9 @@ export interface Repo {
   listPajskAssessments(schoolId: string, year: number): Promise<PajskAssessment[]>;
   /** All-or-nothing batch; advisors may only assess members of units they advise. */
   savePajskAssessments(schoolId: string, year: number, rows: PajskAssessmentInput[]): Promise<number>;
+  listPajskExtras(schoolId: string, year: number): Promise<PajskExtra[]>;
+  /** Staff only, all-or-nothing. A row with element null removes the student's entry. */
+  savePajskExtras(schoolId: string, year: number, rows: PajskExtraInput[]): Promise<number>;
 
   // --- media
   uploadImage(schoolId: string, kind: ImageKind, blob: Blob): Promise<string>;

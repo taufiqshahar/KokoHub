@@ -10,7 +10,8 @@ Fungsi teras:
 - Import murid dari IDME/Excel.
 - Laporan Tahunan Unit (ulasan guru penasihat, pengesahan PK, cetak satu atau semua unit) dan Kad Keahlian murid.
 - Sijil penyertaan & pencapaian dengan kod QR pengesahan awam (`#/sahkan/<token>`): dijana sekali per OPR, nombor siri `SJL-tahun-0001`, boleh dibatalkan & dijana semula. Penjana QR ditulis sendiri (tiada kebergantungan runtime; `jsqr` hanya untuk ujian).
-- Markah PAJSK kokurikulum: jawatan, peringkat, kehadiran dan pencapaian dikira automatik daripada rekod; guru penasihat hanya menilai komitmen & sumbangan. Purata 2 komponen terbaik → /100 → gred, slip A4 (2 murid sehelai), eksport CSV. Jadual markah ialah **rubrik per sekolah per tahun** yang mesti disahkan PK; slip bertanda DRAF selagi belum disahkan.
+- Markah PAJSK kokurikulum ikut **Garis Panduan PAJSK Sekolah Menengah KPM** (lihat [docs/PAJSK.md](docs/PAJSK.md)): jawatan (Jadual 3–6, ahli aktif 4 / berdaftar 2), penglibatan I/II/III per murid dalam OPR, kehadiran 3.33 setiap perjumpaan (40 pada ke-12) dan pencapaian dikira automatik; guru penasihat menilai komitmen & khidmat sumbangan; PK merekod ekstra kurikulum. Purata 2 komponen terbaik ÷ 110 × 100 + ekstra (maks. 10) → gred A–E/TL, slip A4 (2 murid sehelai), eksport CSV. Jadual markah ialah **rubrik per sekolah per tahun** yang mesti disahkan PK.
+- Pelan Asas dan **Pelan Pro**: semua pelan boleh mengira, menilai dan mengeksport markah PAJSK; pengesahan rubrik dan slip tanpa tanda DRAF memerlukan Pro (atau tempoh percubaan). Dikuatkuasakan dalam pangkalan data (`app.pajsk_official_allowed`).
 - Naik tahun dan arkib.
 
 Analisis reka bentuk, perbandingan dengan sistem asal dan pelan fasa 2: [`docs/ANALYSIS.md`](docs/ANALYSIS.md).
@@ -45,6 +46,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261207000000_unit_annual_reviews.sql
    supabase/migrations/20261208000000_certificates.sql
    supabase/migrations/20261209000000_pajsk.sql
+   supabase/migrations/20261210000000_pajsk_kpm.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:
@@ -103,7 +105,7 @@ src/
 supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
-  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29) + PAJSK (32)
+  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29) + PAJSK (33) + PAJSK KPM/Pro (30)
 ```
 
 ## Nota keselamatan

@@ -1,12 +1,15 @@
 import { useSchool } from '../state';
 import { COMPONENT_META, PLACEMENT_LABEL, PROGRAM_LEVEL_LABEL, gradeLabel } from '../domain/constants';
 import { formatDateShort } from '../domain/format';
-import { PAJSK_COMPONENTS, PAJSK_ELEMENTS, PAJSK_ELEMENT_LABEL, componentMax, type PajskResult, type PajskRubric } from '../domain/pajsk';
+import {
+  PAJSK_COMPONENTS, PAJSK_ELEMENTS, PAJSK_ELEMENT_LABEL, PAJSK_EXTRA_LABEL, componentMax, type PajskResult, type PajskRubric,
+} from '../domain/pajsk';
 import type { Student } from '../domain/types';
 import { usePajsk } from '../lib/usePajsk';
 import { Empty, Spinner } from '../ui/kit';
 import { DocFooter, DocHeader, PrintShell } from './PrintShell';
 
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 const PER_SHEET = 2; // half-A4 slips: a class of 40 prints on 20 sheets
 
 /** Slip Markah PAJSK — one student, or a whole class (kelas=…) / school (kelas empty). */
@@ -26,7 +29,8 @@ export function PajskSlipPrint({ query }: { query: URLSearchParams }) {
 
   const sheets: typeof rows[] = [];
   for (let i = 0; i < rows.length; i += PER_SHEET) sheets.push(rows.slice(i, i + PER_SHEET));
-  const draft = !pajsk.rubric.confirmed;
+  // Clean slips need a confirmed rubric and Pro features (the database enforces the confirmation itself).
+  const draft = !pajsk.official;
   const title = murid ? `Slip PAJSK ${rows[0]!.s.name} ${year}` : `Slip PAJSK ${kelas || 'Semua kelas'} ${year}`;
 
   return (
@@ -61,7 +65,7 @@ function Slip({ r, s, draft, rubric, unitName }: {
         <thead>
           <tr>
             <th>Komponen / Unit</th>
-            {PAJSK_ELEMENTS.map((e) => <th key={e} className="num">{PAJSK_ELEMENT_LABEL[e].replace('Peringkat penglibatan', 'Peringkat')}<br /><small>/{pajsk.max[e]}</small></th>)}
+            {PAJSK_ELEMENTS.map((e) => <th key={e} className="num">{PAJSK_ELEMENT_LABEL[e].replace('Khidmat sumbangan', 'Sumbangan')}<br /><small>/{pajsk.max[e]}</small></th>)}
             <th className="num">Jumlah<br /><small>/{pajsk.total}</small></th>
           </tr>
         </thead>
@@ -71,8 +75,8 @@ function Slip({ r, s, draft, rubric, unitName }: {
             return (
               <tr key={c} className={r.counted.includes(c) ? 'counted' : ''}>
                 <td><b>{COMPONENT_META[c].label}</b><br /><small>{x ? `${unitName(x.evidence.unitId) || 'Tiada unit'}${x.evidence.position ? ` · ${x.evidence.position.toUpperCase()}` : ''}` : 'Tiada penglibatan'}</small></td>
-                {PAJSK_ELEMENTS.map((e) => <td key={e} className="num">{x ? x.marks[e] : '–'}</td>)}
-                <td className="num"><b>{x ? x.total : 0}</b>{r.counted.includes(c) && <sup>*</sup>}</td>
+                {PAJSK_ELEMENTS.map((e) => <td key={e} className="num">{x ? fmt(x.marks[e]) : '–'}</td>)}
+                <td className="num"><b>{x ? fmt(x.total) : 0}</b>{r.counted.includes(c) && <sup>*</sup>}</td>
               </tr>
             );
           })}
@@ -80,9 +84,10 @@ function Slip({ r, s, draft, rubric, unitName }: {
       </table>
       <div className="slip-result">
         <div>
-          <small>Purata {r.counted.length ? r.counted.join(' + ') : '–'}<sup>*</sup></small>
-          <b>{r.average.toFixed(2)}</b><small>/{pajsk.total}</small>
+          <small>Purata {r.counted.length ? r.counted.join(' + ') : '–'}<sup>*</sup> {r.average.toFixed(2)}/{pajsk.total} =</small>
+          <b>{r.converted.toFixed(2)}</b><small>/100</small>
         </div>
+        <div title={r.extraElement ? PAJSK_EXTRA_LABEL[r.extraElement] : undefined}><small>Ekstra</small><b>+{fmt(r.extra)}</b></div>
         <div><small>Markah PAJSK</small><b>{r.final.toFixed(2)}</b><small>/100</small></div>
         <div className="grade"><small>Gred</small><b>{r.grade}</b></div>
       </div>
@@ -103,11 +108,17 @@ function Evidence({ r }: { r: PajskResult }) {
     const x = r.components[c];
     if (!x) return [];
     const parts = [`hadir ${x.evidence.present}/${x.evidence.meetings}`];
-    if (x.evidence.level) parts.push(`peringkat ${PROGRAM_LEVEL_LABEL[x.evidence.level.level].toLowerCase()}`);
+    const inv = x.evidence.involvement;
+    if (inv && x.marks.peringkat > 0) parts.push(`penglibatan ${'I'.repeat(inv.type)} ${PROGRAM_LEVEL_LABEL[inv.level].toLowerCase()}`);
     if (x.evidence.achievement) {
       parts.push(`${PLACEMENT_LABEL[x.evidence.achievement.placement].toLowerCase()} ${PROGRAM_LEVEL_LABEL[x.evidence.achievement.level].toLowerCase()} (${x.evidence.achievement.programName})`);
     }
     return [`${c}: ${parts.join(', ')}`];
   });
-  return lines.length ? <p className="slip-evidence">{lines.join(' · ')} · Dijana {formatDateShort(new Date().toISOString().slice(0, 10))}</p> : null;
+  if (r.extraElement) lines.push(`Ekstra: ${PAJSK_EXTRA_LABEL[r.extraElement].replace(/ \(.*\)$/, '').toLowerCase()}`);
+  return lines.length ? (
+    <p className="slip-evidence">
+      {lines.join(' · ')} · Dijana {formatDateShort(new Date().toISOString().slice(0, 10))} · Rumusan sekolah; rekod rasmi dalam sistem PAJSK KPM.
+    </p>
+  ) : null;
 }
