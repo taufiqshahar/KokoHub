@@ -13,8 +13,8 @@
 // Everything here is pure and storage-agnostic, so the same engine serves the
 // screen, the printed slip and the CSV export.
 
-import type { Component, Membership, Placement, Program, ProgramLevel, StudentAttendanceSummary, Unit } from './types';
-import { PLACEMENTS, PROGRAM_LEVELS } from './constants';
+import type { Component, Membership, Placement, Program, ProgramLevel, StudentAttendanceSummary, Unit } from './types.ts';
+import { PLACEMENTS, PROGRAM_LEVELS } from './constants.ts';
 
 export type PajskComponent = Exclude<Component, 'RS'>;
 /** Rumah Sukan is a school-internal grouping, not a PAJSK co-curricular component. */

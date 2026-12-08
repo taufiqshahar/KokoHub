@@ -10,7 +10,7 @@ import {
 } from '../domain/pajsk';
 import { buildSppbRows, SPPB_HEADER } from '../domain/sppb';
 import {
-  gradeUpgrades, upgradeCounts, UPGRADE_LEVER_KINDS, UPGRADE_LEVER_LABEL, type UpgradeLever, type UpgradeLeverKind,
+  describeLever, gradeUpgrades, upgradeCounts, UPGRADE_LEVER_KINDS, UPGRADE_LEVER_LABEL, type UpgradeLeverKind,
 } from '../domain/pajskUpgrade';
 import { downloadCsv } from '../lib/csv';
 import { usePajsk } from '../lib/usePajsk';
@@ -224,17 +224,6 @@ function ResultRow({ r, name, className }: { r: PajskResult; name: string; class
 // ---------------------------------------------------------------------------
 // Tab: students one action away from the next grade (Pro)
 // ---------------------------------------------------------------------------
-function leverText(l: UpgradeLever, unitOf: (c: PajskComponent) => string): string {
-  const where = l.components.map(unitOf).join(', ');
-  switch (l.kind) {
-    case 'aktif': return `Tanda ahli aktif (${where})`;
-    case 'penilaian': return `Nilai komitmen + sumbangan, sekurang-kurangnya ${l.need} markah (${where})`;
-    case 'kehadiran': return `Hadir ${l.need} perjumpaan lagi (${where})`;
-    case 'penglibatan': return `Sertai 1 program peringkat ${PROGRAM_LEVEL_LABEL[l.level!].toLowerCase()} sebagai peserta (${where})`;
-    case 'ekstra': return `Ekstra kurikulum ${l.need} markah`;
-  }
-}
-
 function Upgrades({ pajsk }: { pajsk: Pajsk }) {
   const { data, year, studentById, isStaff } = useSchool();
   const rubric = pajsk.rubric!.rubric;
@@ -265,8 +254,8 @@ function Upgrades({ pajsk }: { pajsk: Pajsk }) {
       rows.map(({ h, s }) => {
         const u = unitOf(h.studentId);
         return [s.name, s.className, h.final, h.grade, h.next, h.gap,
-          h.levers.filter((l) => l.enough).map((l) => leverText(l, u)).join('; '),
-          h.levers.filter((l) => !l.enough).map((l) => `${leverText(l, u)} → ${fmt(l.final)}`).join('; ')];
+          h.levers.filter((l) => l.enough).map((l) => describeLever(l, u)).join('; '),
+          h.levers.filter((l) => !l.enough).map((l) => `${describeLever(l, u)} → ${fmt(l.final)}`).join('; ')];
       }));
   }
 
@@ -332,8 +321,8 @@ function Upgrades({ pajsk }: { pajsk: Pajsk }) {
                         <td className="num">+{fmt(h.gap)}</td>
                         <td>
                           <ul className="levers">
-                            {enough.map((l) => <li key={l.kind} className="ok"><Icon name="check" size={14} />{leverText(l, u)}</li>)}
-                            {!enough.length && best && <li className="partial">Paling dekat: {leverText(best, u)} → {fmt(best.final)}</li>}
+                            {enough.map((l) => <li key={l.kind} className="ok"><Icon name="check" size={14} />{describeLever(l, u)}</li>)}
+                            {!enough.length && best && <li className="partial">Paling dekat: {describeLever(best, u)} → {fmt(best.final)}</li>}
                           </ul>
                         </td>
                       </tr>

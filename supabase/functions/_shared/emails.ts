@@ -1,9 +1,10 @@
-// Billing e-mail templates (Bahasa Melayu). Pure functions: row in → {subject, html, text} out.
+// E-mail templates (Bahasa Melayu): billing reminders, receipts and the monthly PAJSK digest.
+// Pure functions: row in → {subject, html, text} out.
 // Copy is written to convert: concrete deadline, proof of value (this year's usage),
 // "no days lost" reassurance, and the LO path for schools that cannot pay online.
 
 export type NotificationKind =
-  | 'expiry_14' | 'expiry_7' | 'expiry_1' | 'expired' | 'lock_7' | 'locked' | 'payment_receipt';
+  | 'expiry_14' | 'expiry_7' | 'expiry_1' | 'expired' | 'lock_7' | 'locked' | 'payment_receipt' | 'pajsk_digest';
 
 export interface NotificationRow {
   id: string;
@@ -52,6 +53,71 @@ interface Draft {
   paragraphs: string[];   // plain text; escaped when rendered
   cta: { label: string; url: string };
   tone: 'info' | 'warn' | 'danger' | 'ok';
+  /** After the paragraphs: a short list, then a table (both escaped when rendered). */
+  bullets?: string[];
+  table?: { head: string[]; rows: string[][] };
+  /** After the table, before the button. */
+  after?: string[];
+  footer?: string;
+}
+
+/** "2027-03" → "Mac 2027". */
+export function monthMs(key: unknown): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(str(key));
+  const i = m ? Number(m[2]) - 1 : -1;
+  return m && i >= 0 && i < 12 ? `${MONTHS[i]} ${m[1]}` : '';
+}
+
+const LEVER_LINE: Record<string, string> = {
+  aktif: 'ditanda sebagai ahli aktif oleh guru penasihat',
+  penilaian: 'dinilai komitmen dan sumbangan',
+  kehadiran: 'hadir beberapa perjumpaan lagi',
+  penglibatan: 'menyertai satu program peringkat zon atau daerah',
+  ekstra: 'diberi markah ekstra kurikulum (contohnya NILAM atau khidmat masyarakat)',
+};
+
+function digestDraft(n: NotificationRow, base: string, school: string): Draft {
+  const p = n.payload;
+  const near = num(p.near);
+  const toB = num(p.to_b);
+  const month = monthMs(p.month);
+  const pro = p.pro === true;
+  const counts = (p.counts && typeof p.counts === 'object' ? p.counts : {}) as Record<string, unknown>;
+  const top = Array.isArray(p.top) ? (p.top as Record<string, unknown>[]) : [];
+  const grades = (p.grades && typeof p.grades === 'object' ? p.grades : {}) as Record<string, unknown>;
+  const spread = Object.keys(grades).sort().map((g) => `${g}: ${num(grades[g])}`).join(' · ');
+  const mark = (v: unknown) => num(v).toFixed(2).replace(/\.?0+$/, '');
+
+  return {
+    subject: `PAJSK ${month}: ${near} murid boleh naik gred dengan satu tindakan`,
+    heading: `${near} murid boleh naik gred bulan ini`,
+    paragraphs: [
+      `Laporan PAJSK bulanan ${school}${month ? ` bagi ${month}` : ''}: ${near} murid berada dalam lingkungan 5 markah daripada gred seterusnya dan boleh naik dengan satu tindakan sahaja${toB ? `, termasuk ${toB} murid yang boleh naik ke gred B` : ''}.`,
+      ...(spread ? [`Taburan gred semasa (${num(p.graded)} murid): ${spread}.`] : []),
+      'Murid ini boleh naik gred jika:',
+    ],
+    bullets: Object.keys(LEVER_LINE).filter((k) => num(counts[k]) > 0)
+      .map((k) => `${num(counts[k])} murid: ${LEVER_LINE[k]}`),
+    table: pro && top.length
+      ? {
+        head: ['Murid', 'Kelas', 'Markah', 'Tindakan'],
+        rows: top.map((t) => [str(t.name), str(t.class_name), `${mark(t.final)} (${str(t.grade)} → ${str(t.next)})`, str(t.action)]),
+      }
+      : undefined,
+    after: [
+      'Seorang murid mungkin ada lebih daripada satu pilihan, jadi jumlah di atas boleh bertindih.',
+      pro
+        ? (near > top.length ? `Senarai penuh ${near} murid, mengikut kelas, ada di tab Peluang naik gred. Ia juga boleh dieksport ke CSV untuk guru penasihat.` : 'Senarai ini juga ada di tab Peluang naik gred, dan boleh dieksport ke CSV untuk guru penasihat.')
+        : 'Nama murid dan tindakan khusus bagi setiap murid tersedia dalam Pelan Pro, di tab Peluang naik gred.',
+      ...(p.confirmed === false ? ['Nota: rubrik PAJSK tahun ini belum disahkan oleh sekolah, jadi markah ialah anggaran.'] : []),
+      'Lebih awal tindakan diambil, lebih ramai murid sempat naik gred sebelum markah dimuktamadkan pada hujung tahun.',
+    ],
+    cta: pro
+      ? { label: 'Buka Peluang naik gred', url: `${base}/#/pajsk?tab=peluang` }
+      : { label: 'Naik taraf ke Pelan Pro', url: `${base}/#/langganan` },
+    tone: 'info',
+    footer: `Laporan bulanan ini dihantar kepada pentadbir dan PK KokoHub ${school}. Untuk berhenti menerimanya, matikan "Laporan PAJSK bulanan" di halaman Tetapan.`,
+  };
 }
 
 function draft(n: NotificationRow, appUrl: string): Draft {
@@ -73,6 +139,8 @@ function draft(n: NotificationRow, appUrl: string): Draft {
   const clean = (xs: string[]) => xs.filter(Boolean);
 
   switch (n.kind) {
+    case 'pajsk_digest':
+      return digestDraft(n, base, school);
     case 'expiry_14':
     case 'expiry_7':
       return {
@@ -159,12 +227,18 @@ const TONE = { info: '#2563eb', warn: '#d97706', danger: '#dc2626', ok: '#059669
 export function renderNotification(n: NotificationRow, appUrl: string): RenderedEmail {
   const d = draft(n, appUrl);
   const school = str(n.payload.school_name, 'sekolah anda');
-  const footer = `E-mel ini dihantar kepada pentadbir KokoHub ${school}. Ada soalan? Balas e-mel ini.`;
+  const footer = d.footer ?? `E-mel ini dihantar kepada pentadbir KokoHub ${school}. Ada soalan? Balas e-mel ini.`;
+  const P = 'margin:0 0 12px;font-size:15px;line-height:1.55';
+  const bullets = d.bullets?.length ? d.bullets : null;
+  const after = d.after ?? [];
 
   const text = [
     'Salam sejahtera Tuan/Puan,',
     '',
     ...d.paragraphs.flatMap((x) => [x, '']),
+    ...(bullets ? [...bullets.map((b) => `• ${b}`), ''] : []),
+    ...(d.table ? [...d.table.rows.map((r, i) => `${i + 1}. ${r.join(' | ')}`), ''] : []),
+    ...after.flatMap((x) => [x, '']),
     `${d.cta.label}: ${d.cta.url}`,
     '',
     '—',
@@ -182,7 +256,13 @@ export function renderNotification(n: NotificationRow, appUrl: string): Rendered
 <tr><td style="padding:24px">
 <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">${escapeHtml(d.heading)}</h1>
 <p style="margin:0 0 12px;font-size:15px;line-height:1.55">Salam sejahtera Tuan/Puan,</p>
-${d.paragraphs.map((x) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.55">${escapeHtml(x)}</p>`).join('\n')}
+${d.paragraphs.map((x) => `<p style="${P}">${escapeHtml(x)}</p>`).join('\n')}
+${bullets ? `<ul style="margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.55">${bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}
+${d.table ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 0 16px;font-size:13px;line-height:1.4">
+<tr>${d.table.head.map((h) => `<th align="left" style="padding:6px 8px;background:#f1f5f9;border-bottom:1px solid #cbd5e1">${escapeHtml(h)}</th>`).join('')}</tr>
+${d.table.rows.map((r) => `<tr>${r.map((c) => `<td valign="top" style="padding:6px 8px;border-bottom:1px solid #e2e8f0">${escapeHtml(c)}</td>`).join('')}</tr>`).join('\n')}
+</table>` : ''}
+${after.map((x) => `<p style="${P}">${escapeHtml(x)}</p>`).join('\n')}
 <p style="margin:20px 0 8px"><a href="${escapeHtml(d.cta.url)}" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px;font-size:15px">${escapeHtml(d.cta.label)}</a></p>
 </td></tr>
 <tr><td style="padding:16px 24px;border-top:1px solid #e2e8f0;color:#64748b;font-size:12px;line-height:1.5">${escapeHtml(footer)}</td></tr>

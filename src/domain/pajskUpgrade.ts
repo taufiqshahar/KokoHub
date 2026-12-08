@@ -7,12 +7,12 @@
 //
 // Pure and storage-agnostic, like the engine.
 
-import { PROGRAM_LEVELS } from './constants';
-import type { ProgramLevel } from './types';
+import { PROGRAM_LEVEL_LABEL, PROGRAM_LEVELS } from './constants.ts';
+import type { ProgramLevel } from './types.ts';
 import {
   attendanceMarks, gradeFor, isOfficeHolder, PAJSK_COMPONENTS, positionMarks, round2, scoreFromTotals,
   type PajskComponent, type PajskResult, type PajskRubric,
-} from './pajsk';
+} from './pajsk.ts';
 
 export type UpgradeLeverKind = 'aktif' | 'penilaian' | 'kehadiran' | 'penglibatan' | 'ekstra';
 export const UPGRADE_LEVER_KINDS: readonly UpgradeLeverKind[] = ['aktif', 'penilaian', 'kehadiran', 'penglibatan', 'ekstra'];
@@ -158,4 +158,16 @@ export function upgradeCounts(hints: readonly UpgradeHint[]): Record<UpgradeLeve
   const counts = Object.fromEntries(UPGRADE_LEVER_KINDS.map((k) => [k, 0])) as Record<UpgradeLeverKind, number>;
   for (const h of hints) for (const k of new Set(h.levers.filter((l) => l.enough).map((l) => l.kind))) counts[k]++;
   return counts;
+}
+
+/** One line a teacher can act on, e.g. "Hadir 2 perjumpaan lagi (PENGAKAP)". `unitOf` names a component's unit. */
+export function describeLever(l: UpgradeLever, unitOf: (c: PajskComponent) => string): string {
+  const where = l.components.map(unitOf).join(', ');
+  switch (l.kind) {
+    case 'aktif': return `Tanda ahli aktif (${where})`;
+    case 'penilaian': return `Nilai komitmen + sumbangan, sekurang-kurangnya ${l.need} markah (${where})`;
+    case 'kehadiran': return `Hadir ${l.need} perjumpaan lagi (${where})`;
+    case 'penglibatan': return `Sertai 1 program peringkat ${PROGRAM_LEVEL_LABEL[l.level ?? 'zon'].toLowerCase()} sebagai peserta (${where})`;
+    case 'ekstra': return `Ekstra kurikulum ${l.need} markah`;
+  }
 }

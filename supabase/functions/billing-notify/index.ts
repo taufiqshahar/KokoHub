@@ -1,9 +1,11 @@
 // POST /functions/v1/billing-notify   (header x-cron-secret: <CRON_SECRET>)
+// Sends billing reminders, receipts and the monthly PAJSK digest.
 // Run by pg_cron every 15 minutes (see docs/BILLING.md). Deploy with --no-verify-jwt:
 // authenticity comes from the shared cron secret.
 import { handleNotify, sendViaResend } from '../_shared/notify.ts';
 import type { NotificationRow } from '../_shared/emails.ts';
 import { requireEnv, rpc } from '../_shared/db.ts';
+import { enqueueDigests, type DigestInput, type DueSchool } from '../_shared/digest.ts';
 
 const env = (k: string) => Deno.env.get(k);
 const SUPABASE_URL = requireEnv(env, 'SUPABASE_URL');
@@ -20,6 +22,13 @@ Deno.serve((req) =>
     cronSecret: requireEnv(env, 'CRON_SECRET'),
     appUrl: requireEnv(env, 'APP_URL'),
     enqueueReminders: () => rpc<number>(SUPABASE_URL, 'billing_enqueue_reminders', {}, service),
+    enqueueDigests: () => enqueueDigests({
+      due: () => rpc<DueSchool[]>(SUPABASE_URL, 'pajsk_digest_due', {}, service),
+      input: (school, year) => rpc<DigestInput>(SUPABASE_URL, 'pajsk_digest_input', { p_school: school, p_year: year }, service),
+      enqueue: (school, month, payload, skip) => rpc<boolean>(SUPABASE_URL, 'pajsk_digest_enqueue',
+        { p_school: school, p_month: month, p_payload: payload, p_skip_reason: skip ?? null }, service),
+      log: (msg, extra) => console.error(`[billing-notify] ${msg}`, extra ?? ''),
+    }),
     claim: (limit) => rpc<NotificationRow[]>(SUPABASE_URL, 'billing_claim_notifications', { p_limit: limit }, service),
     complete: (id, ok, error, providerId) =>
       rpc<void>(SUPABASE_URL, 'billing_complete_notification',

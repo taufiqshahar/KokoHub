@@ -32,6 +32,7 @@ const toSchool = (r: Row): School => ({
   currentYear: r.current_year, systemName: r.system_name, logoPath: und(r.logo_path),
   lowAttendanceThreshold: r.low_attendance_threshold, plan: r.plan, planExpiresAt: und(r.plan_expires_at),
   principalName: und(r.principal_name), cocoHeadName: und(r.coco_head_name),
+  pajskDigest: r.pajsk_digest !== false,
 });
 // Shared by the staff list (table row) and public verification (RPC JSON): same column names.
 const toPublicCertificate = (r: Row) => ({
@@ -179,6 +180,7 @@ export class SupabaseRepo implements Repo {
     if (p.lowAttendanceThreshold !== undefined) row.low_attendance_threshold = p.lowAttendanceThreshold;
     if (p.principalName !== undefined) row.principal_name = p.principalName.trim() || null;
     if (p.cocoHeadName !== undefined) row.coco_head_name = p.cocoHeadName.trim() || null;
+    if (p.pajskDigest !== undefined) row.pajsk_digest = p.pajskDigest;
     await run(this.db.from('schools').update(row).eq('id', id));
   }
 

@@ -1,4 +1,5 @@
-// billing-notify: enqueue due reminders, then drain the outbox. Side effects injected.
+// billing-notify: enqueue due reminders and monthly PAJSK digests, then drain the outbox.
+// Side effects injected.
 import { timingSafeEqual } from './billplz.ts';
 import { renderNotification, type NotificationRow } from './emails.ts';
 
@@ -14,6 +15,8 @@ export interface NotifyDeps {
   cronSecret: string;
   appUrl: string;
   enqueueReminders(): Promise<number>;
+  /** Monthly PAJSK digests (digest.ts). A failure here never stops reminders or sending. */
+  enqueueDigests?(): Promise<number>;
   claim(limit: number): Promise<NotificationRow[]>;
   complete(id: string, ok: boolean, error?: string, providerId?: string): Promise<void>;
   send(email: OutgoingEmail): Promise<string>;     // returns provider message id
@@ -31,9 +34,16 @@ export async function handleNotify(req: Request, deps: NotifyDeps): Promise<Resp
     return new Response('Unauthorized', { status: 401 });
   }
 
-  const summary = { enqueued: 0, sent: 0, failed: 0 };
+  const summary = { enqueued: 0, digests: 0, sent: 0, failed: 0 };
   try {
     summary.enqueued = await deps.enqueueReminders();
+    if (deps.enqueueDigests) {
+      try {
+        summary.digests = await deps.enqueueDigests();
+      } catch (e) {
+        deps.log?.('digest run failed', { error: String(e) });
+      }
+    }
     for (let b = 0; b < MAX_BATCHES; b++) {
       const rows = await deps.claim(BATCH);
       if (!rows.length) break;

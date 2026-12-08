@@ -5,7 +5,7 @@ import { ROLE_LABEL } from '../domain/constants';
 import { formatDateShort } from '../domain/format';
 import { prepareImage } from '../lib/image';
 import { Badge, Button, Card, Field, Input, LinkButton, PageHeader, Photo, errMsg, useToast } from '../ui/kit';
-import { SUBSCRIPTION_LABEL, subscriptionStatus } from '../domain/billing';
+import { SUBSCRIPTION_LABEL, hasProFeatures, subscriptionStatus } from '../domain/billing';
 import { Icon } from '../ui/Icon';
 
 
@@ -29,6 +29,23 @@ export function Settings() {
       await refreshSchool();
       toast('ok', 'Profil sekolah disimpan.');
     } catch (e) {
+      toast('err', errMsg(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Optimistic: the box flips at once and flips back if the save fails.
+  const [digestOn, setDigestOn] = useState(school.pajskDigest !== false);
+  async function toggleDigest(on: boolean) {
+    setDigestOn(on);
+    setBusy('digest');
+    try {
+      await repo.updateSchool(school.id, { pajskDigest: on });
+      await refreshSchool();
+      toast('ok', on ? 'Laporan PAJSK bulanan dihidupkan.' : 'Laporan PAJSK bulanan dimatikan.');
+    } catch (e) {
+      setDigestOn(!on);
       toast('err', errMsg(e));
     } finally {
       setBusy(null);
@@ -109,6 +126,19 @@ export function Settings() {
               {sub.expiresAt && <small className="muted">Tamat {formatDateShort(sub.expiresAt.slice(0, 10))}</small>}
             </div>
             <p className="hint">Langganan tahunan per sekolah dengan pengguna tanpa had. Bayar dalam talian (FPX / DuitNow) atau melalui Pesanan Tempatan (LO).</p>
+          </Card>
+
+          <Card title="Laporan e-mel" icon="mail">
+            <label className="check">
+              <input type="checkbox" checked={digestOn} disabled={!isAdmin || busy === 'digest'} onChange={(e) => void toggleDigest(e.target.checked)} />
+              Laporan PAJSK bulanan
+              {busy === 'digest' && <span className="spinner" />}
+            </label>
+            <p className="hint">
+              Awal setiap bulan (Mac hingga November), pentadbir dan PK menerima e-mel ringkas: berapa murid boleh naik gred PAJSK dengan satu tindakan, dan tindakan apa.
+              {hasProFeatures(school) ? ' Pelan anda termasuk senarai nama murid dan tindakan bagi setiap murid.' : ' Senarai nama murid tersedia dalam Pelan Pro.'}
+            </p>
+            {repo.mode === 'demo' && <p className="hint" style={{ marginBottom: 0 }}>Mod demo: tiada e-mel dihantar.</p>}
           </Card>
 
           <Card title="Keselamatan & privasi" icon="shield">

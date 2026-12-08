@@ -186,7 +186,7 @@ export function coverageFor(currentExpiry: string | undefined, periodMonths: num
 }
 
 // ---- e-mail outbox (operator view) ----------------------------------------
-export type NotificationKind = 'expiry_14' | 'expiry_7' | 'expiry_1' | 'expired' | 'lock_7' | 'locked' | 'payment_receipt';
+export type NotificationKind = 'expiry_14' | 'expiry_7' | 'expiry_1' | 'expired' | 'lock_7' | 'locked' | 'payment_receipt' | 'pajsk_digest';
 export type NotificationStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'skipped';
 
 export interface PlatformNotification {
@@ -209,6 +209,7 @@ export const NOTIFICATION_LABEL: Record<NotificationKind, string> = {
   lock_7: '7 hari sebelum dikunci',
   locked: 'Dikunci',
   payment_receipt: 'Resit bayaran',
+  pajsk_digest: 'Laporan PAJSK bulanan',
 };
 
 export const NOTIFICATION_STATUS: Record<NotificationStatus, { text: string; color: string }> = {

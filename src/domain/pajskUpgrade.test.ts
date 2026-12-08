@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cloneRubric, computePajsk, type PajskAssessment } from './pajsk';
-import { gradeUpgrades, upgradeCounts } from './pajskUpgrade';
+import { describeLever, gradeUpgrades, upgradeCounts } from './pajskUpgrade';
 import type { Membership, Program, StudentAttendanceSummary, Unit } from './types';
 
 const units: Unit[] = [
@@ -99,5 +99,15 @@ describe('Peluang naik gred', () => {
     const c = upgradeCounts(hints);
     expect(c.ekstra).toBeGreaterThanOrEqual(3);
     expect(c.aktif).toBeGreaterThanOrEqual(2);
+  });
+
+  it('describes each action in one actionable line', () => {
+    const unit = (c: string) => (c === 'KP' ? 'KELAB ROBOTIK' : 'CATUR');
+    const lines = Object.fromEntries(hints.flatMap((h) => h.levers).map((l) => [l.kind, describeLever(l, unit)]));
+    expect(lines.aktif).toBe('Tanda ahli aktif (KELAB ROBOTIK, CATUR)');
+    expect(lines.kehadiran).toBe('Hadir 2 perjumpaan lagi (KELAB ROBOTIK)');
+    expect(lines.penglibatan).toMatch(/^Sertai 1 program peringkat zon sebagai peserta \((KELAB ROBOTIK|CATUR)\)$/);
+    expect(lines.ekstra).toMatch(/^Ekstra kurikulum \d+ markah$/);
+    expect(lines.penilaian).toMatch(/^Nilai komitmen \+ sumbangan, sekurang-kurangnya \d+ markah \((KELAB ROBOTIK|CATUR)\)$/);
   });
 });

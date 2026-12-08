@@ -142,6 +142,7 @@ Kitaran peringatan bermula semula setiap kali tarikh tamat langganan berubah.
 | 7 hari sebelum laporan baharu dikunci | Amaran akhir | Setiausaha + PK |
 | Hari dikunci | Penghantaran dikunci, data selamat | Setiausaha + PK |
 | Sebaik bayaran diterima (FPX atau disahkan operator) | Resit dengan pautan cetak | Pembayar + Setiausaha + PK |
+| Sekali sebulan, Mac–November | Laporan PAJSK bulanan (lihat di bawah) | Setiausaha + PK |
 
 Kandungan e-mel direka untuk menukarkan peringatan kepada bayaran:
 - **Tarikh akhir yang jelas.**
@@ -201,6 +202,23 @@ Kandungan e-mel direka untuk menukarkan peringatan kepada bayaran:
    - Set `plan_expires_at` sekolah ujian kepada `now() + interval '6 days'`.
    - Tunggu satu larian (atau panggil fungsi itu secara manual dengan header `x-cron-secret`).
    - Semak `select kind, status, last_error from billing_notifications order by created_at desc;`
+
+### Laporan PAJSK bulanan
+
+Fungsi yang sama (`billing-notify`) juga menghantar laporan PAJSK bulanan. Contoh tajuk: *"PAJSK Mac 2027: 12 murid boleh naik gred dengan satu tindakan"*.
+
+| Perkara | Reka bentuk |
+|---|---|
+| Kandungan | Jumlah murid yang boleh naik gred, tindakan mengikut jenis, taburan gred. **Pro/percubaan:** 10 murid terdekat dengan tindakan masing-masing, dan butang ke tab Peluang naik gred. **Asas:** jumlah sahaja, dan butang naik taraf ke Pro. |
+| Enjin | `_shared/digest.ts` mengimport `src/domain/pajsk.ts` dan `pajskUpgrade.ts`. Formula KPM hanya ada satu salinan, jadi e-mel dan skrin sentiasa sama. |
+| Bila | Larian pertama dalam waktu pejabat (08:00–19:59 MYT) setiap bulan, Mac hingga November. Satu baris outbox sebulan (`pajsk_digest:<sekolah>:<YYYY-MM>`). |
+| Tidak dihantar | Tiada murid aktif, tiada data PAJSK, atau tiada murid yang boleh naik dengan satu tindakan. Baris direkod sebagai `skipped` beserta sebab, supaya sekolah itu tidak dikira semula setiap 15 minit. Sekolah yang dikunci (tamat melebihi tempoh tangguh) juga tidak menerimanya. |
+| Berhenti langgan | Tetapan → **Laporan e-mel** (admin), lajur `schools.pajsk_digest`. Laporan yang masih menunggu dilangkau sebaik suis dimatikan. |
+| Lapuk | Laporan yang masih gagal selepas 3 hari tidak dihantar lewat. |
+| Had | 20 sekolah setiap larian (`pajsk_digest_due`). 2,000 sekolah selesai dalam kira-kira 25 jam pada hari pertama bulan. |
+| Ralat | Ralat membaca data dicuba semula pada larian berikutnya. Ralat membina laporan direkod sebagai `skipped` dan kelihatan di Konsol Platform. Kegagalan langkah ini tidak menghalang peringatan dan resit. |
+
+> **Perlu disemak semasa deploy pertama:** `billing-notify` kini mengimport fail dari `src/domain` (di luar `supabase/functions`). `deno check` dan ujian Deno lulus. Namun belum disahkan bahawa `supabase functions deploy` membungkus fail di luar folder `functions` dalam versi CLI anda. Deploy ke projek staging dahulu dan panggil fungsi itu sekali. Jika ia gagal dengan *Module not found*, naik taraf Supabase CLI, atau beritahu saya untuk menambah langkah salin fail sebelum deploy.
 
 ### Pemantauan
 

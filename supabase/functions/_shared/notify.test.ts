@@ -112,7 +112,7 @@ Deno.test('notify: sends each claimed row once, with idempotency key, and record
   const rows = [row('expiry_7'), row('locked', {}, { recipients: ['a@x.my', 'b@x.my'] })];
   const { d, sent, done } = deps(rows);
   const res = await handleNotify(call('s3cret-value'), d);
-  assert.deepEqual(await res.json(), { enqueued: 2, sent: 2, failed: 0 });
+  assert.deepEqual(await res.json(), { enqueued: 2, digests: 0, sent: 2, failed: 0 });
   assert.deepEqual(sent.map((m) => [m.idempotencyKey, m.to.length]), [['n-expiry_7', 1], ['n-locked', 2]]);
   assert.deepEqual(done, [['n-expiry_7', true, undefined, 'msg-1'], ['n-locked', true, undefined, 'msg-2']]);
 });
@@ -123,8 +123,25 @@ Deno.test('notify: a provider failure marks that row failed and continues', asyn
     send: (m) => (m.idempotencyKey === 'n-expiry_14' ? Promise.reject(new Error('Resend 429: rate limited')) : Promise.resolve('ok-id')),
   });
   const res = await handleNotify(call('s3cret-value'), d);
-  assert.deepEqual(await res.json(), { enqueued: 2, sent: 1, failed: 1 });
+  assert.deepEqual(await res.json(), { enqueued: 2, digests: 0, sent: 1, failed: 1 });
   assert.deepEqual(done, [['n-expiry_14', false, 'Resend 429: rate limited', undefined], ['n-expiry_7', true, undefined, 'ok-id']]);
+});
+
+Deno.test('notify: digests are enqueued before draining; a digest failure never stops reminders', async () => {
+  const order: string[] = [];
+  const ok = deps([row('expiry_7')], {
+    enqueueDigests: () => { order.push('digests'); return Promise.resolve(3); },
+    claim: (limit) => { order.push('claim'); void limit; return Promise.resolve([]); },
+  });
+  assert.deepEqual(await (await handleNotify(call('s3cret-value'), ok.d)).json(), { enqueued: 1, digests: 3, sent: 0, failed: 0 });
+  assert.deepEqual(order, ['digests', 'claim']);
+
+  const logs: string[] = [];
+  const bad = deps([row('expiry_7')], { enqueueDigests: () => Promise.reject(new Error('db down')), log: (m) => logs.push(m) });
+  const res = await handleNotify(call('s3cret-value'), bad.d);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { enqueued: 1, digests: 0, sent: 1, failed: 0 });
+  assert.deepEqual(logs, ['digest run failed']);
 });
 
 Deno.test('notify: drains multiple batches but stops at the per-run cap', async () => {

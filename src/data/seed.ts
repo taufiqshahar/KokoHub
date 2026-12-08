@@ -119,7 +119,7 @@ export function buildDemoDB(year = 2026): DemoDB {
   const school: School = {
     id: 'demo-school', name: 'SMK TAMAN ILMU', code: 'XEA0001', level: 'menengah',
     address: 'Jalan Pendidikan 1, 21000 Kuala Terengganu', state: 'Terengganu', currentYear: year,
-    systemName: 'KokoHub', lowAttendanceThreshold: 50, plan: 'trial',
+    systemName: 'KokoHub', lowAttendanceThreshold: 50, pajskDigest: true, plan: 'trial',
     // Relative to "now" so the demo always shows a live trial countdown.
     planExpiresAt: new Date(Date.now() + 23 * 86_400_000).toISOString(),
   };

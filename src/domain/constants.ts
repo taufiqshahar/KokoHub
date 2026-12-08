@@ -1,4 +1,4 @@
-import type { Component, Placement, ProgramLevel, ProgramType, ReportStatus, Role, SchoolLevel } from './types';
+import type { Component, Placement, ProgramLevel, ProgramType, ReportStatus, Role, SchoolLevel } from './types.ts';
 
 export const COMPONENTS: readonly Component[] = ['PBB', 'KP', 'SP', 'RS'] as const;
 

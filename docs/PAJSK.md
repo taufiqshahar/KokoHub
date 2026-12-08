@@ -76,6 +76,12 @@ Peraturan:
 - Murid yang jaraknya lebih daripada 5 markah tidak disenaraikan, kerana "satu tindakan" untuk mereka bermaksud sesuatu yang besar, contohnya 8 markah ekstra.
 - Pelan Asas hanya melihat jumlah murid. Senarai nama dan tindakan ialah ciri Pro. Sekatan ini dibuat di skrin sahaja (data asas sekolah tetap terbuka), kerana ini ciri analisis, bukan data sekolah.
 
+### Laporan e-mel bulanan
+
+Setiap bulan (Mac–November), pentadbir dan PK menerima ringkasan tab ini melalui e-mel: berapa murid boleh naik gred dengan satu tindakan, dan tindakan apa. Pelan Pro menerima 10 nama murid terdekat. Pelan Asas menerima jumlah dan pautan naik taraf. E-mel ini menggunakan enjin yang sama. Butiran: [BILLING.md → Laporan PAJSK bulanan](BILLING.md#laporan-pajsk-bulanan).
+
+Kenapa: tab ini hanya berguna jika dibuka. E-mel bulanan membawa PK kembali ke sistem dengan satu angka yang boleh diambil tindakan, dan itu memacu pembaharuan langganan.
+
 ### Implikasi markah (penting untuk demo dan jualan)
 
 Ikut jadual KPM, ahli biasa yang hadir penuh, tanpa penglibatan di luar sekolah dan tanpa ekstra kurikulum, hanya mencapai sekitar **58/100 (gred C)**: jawatan 4, komitmen 10, sumbangan 10 dan kehadiran 40, iaitu 64 daripada 110. Gred B memerlukan sekurang-kurangnya satu penglibatan peringkat zon atau lebih tinggi, jawatan, atau ekstra kurikulum. Data demo mencerminkan hal ini: kebanyakan murid mendapat C, kira-kira seperlima B, dan gred D datang daripada penilaian yang belum lengkap.
@@ -88,3 +94,4 @@ Ikut jadual KPM, ahli biasa yang hadir penuh, tanpa penglibatan di luar sekolah 
 | Sahkan rubrik (RPC `save_pajsk_rubric`, ralat KH403) | ❌ | ✅ |
 | Slip tanpa tanda DRAF | ❌ | ✅ (selepas rubrik disahkan) |
 | Peluang naik gred: senarai murid dan tindakan | Jumlah sahaja | ✅ |
+| Laporan PAJSK bulanan melalui e-mel | Jumlah + pautan naik taraf | 10 murid terdekat + tindakan |

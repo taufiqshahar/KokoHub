@@ -25,6 +25,8 @@ export interface School {
   /** Printed on certificates and sign-off blocks. */
   principalName?: string;
   cocoHeadName?: string;
+  /** Monthly PAJSK digest e-mail to admin + PK (on unless switched off). */
+  pajskDigest: boolean;
   plan: 'trial' | 'basic' | 'pro' | 'ppd';
   planExpiresAt?: string;
 }

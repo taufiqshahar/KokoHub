@@ -28,6 +28,7 @@ const PRO_FEATURES = [
   'Pengesahan rubrik PAJSK oleh PK',
   'Slip PAJSK tanpa tanda DRAF, 2 murid sehelai',
   'Peluang naik gred: murid yang boleh naik dengan 1 tindakan',
+  'E-mel bulanan kepada PK: senarai murid dan tindakan',
 ];
 const featuresFor = (tier: BillingPlan['tier']) => (tier === 'basic' ? FEATURES : PRO_FEATURES);
 
