@@ -509,3 +509,11 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .slip-remarks { display: grid; gap: 4.5mm; font-size: 8pt; color: #475569; margin-top: 2mm; }
 .slip-remarks span { border-bottom: .3mm dotted #94a3b8; }
 .pajsk-slip > * { flex-shrink: 0; }
+
+/* PAJSK: peluang naik gred */
+.upgrade-table td.nowrap { white-space: nowrap; }
+.levers { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.levers li { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; line-height: 1.35; }
+.levers li.ok { color: #047857; }
+.levers li.ok svg { flex: none; margin-top: 2px; }
+.levers li.partial { color: var(--muted); }

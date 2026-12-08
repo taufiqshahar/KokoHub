@@ -27,6 +27,7 @@ const PRO_FEATURES = [
   'Markah PAJSK ikut jadual KPM, dikira automatik',
   'Pengesahan rubrik PAJSK oleh PK',
   'Slip PAJSK tanpa tanda DRAF, 2 murid sehelai',
+  'Peluang naik gred: murid yang boleh naik dengan 1 tindakan',
 ];
 const featuresFor = (tier: BillingPlan['tier']) => (tier === 'basic' ? FEATURES : PRO_FEATURES);
 

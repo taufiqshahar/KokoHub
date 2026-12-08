@@ -9,12 +9,15 @@ import {
   positionMarks, round2, validateRubric, type PajskComponent, type PajskExtraElement, type PajskResult, type PajskRubric,
 } from '../domain/pajsk';
 import { buildSppbRows, SPPB_HEADER } from '../domain/sppb';
+import {
+  gradeUpgrades, upgradeCounts, UPGRADE_LEVER_KINDS, UPGRADE_LEVER_LABEL, type UpgradeLever, type UpgradeLeverKind,
+} from '../domain/pajskUpgrade';
 import { downloadCsv } from '../lib/csv';
 import { usePajsk } from '../lib/usePajsk';
 import { Badge, Button, Card, Empty, Input, LinkButton, PageHeader, Segmented, Select, Spinner, Tabs, errMsg, useToast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
-type Tab = 'murid' | 'unit' | 'ekstra' | 'rubrik';
+type Tab = 'murid' | 'peluang' | 'unit' | 'ekstra' | 'rubrik';
 type Pajsk = ReturnType<typeof usePajsk>;
 
 const GRADE_COLOR: Record<string, string> = { A: '#047857', B: '#0f766e', C: '#b45309', D: '#c2410c', E: '#b91c1c', TL: '#64748b' };
@@ -37,7 +40,7 @@ const SPPB_HINT = 'Untuk diisi ke SPPB Modul PAJSK: satu baris bagi setiap murid
 export function Pajsk({ initialTab }: { initialTab?: string }) {
   const { year, isStaff } = useSchool();
   const pajsk = usePajsk();
-  const [tab, setTab] = useState<Tab>(initialTab === 'unit' || initialTab === 'ekstra' || initialTab === 'rubrik' ? initialTab : 'murid');
+  const [tab, setTab] = useState<Tab>(initialTab === 'peluang' || initialTab === 'unit' || initialTab === 'ekstra' || initialTab === 'rubrik' ? initialTab : 'murid');
 
   if (pajsk.error) return <Empty icon="alert" title="Gagal memuatkan PAJSK">{pajsk.error}</Empty>;
   if (!pajsk.rubric || !pajsk.results) return <Spinner />;
@@ -75,11 +78,13 @@ export function Pajsk({ initialTab }: { initialTab?: string }) {
 
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
         { value: 'murid', label: 'Markah murid' },
+        { value: 'peluang', label: 'Peluang naik gred' },
         { value: 'unit', label: 'Penilaian unit' },
         { value: 'ekstra', label: 'Ekstra kurikulum' },
         { value: 'rubrik', label: isStaff ? 'Rubrik markah' : 'Rubrik (lihat)' },
       ]} />
       {tab === 'murid' && <StudentResults pajsk={pajsk} />}
+      {tab === 'peluang' && <Upgrades pajsk={pajsk} />}
       {tab === 'unit' && <UnitAssessment pajsk={pajsk} />}
       {tab === 'ekstra' && <ExtraCurricular pajsk={pajsk} />}
       {tab === 'rubrik' && <RubricEditor pajsk={pajsk} />}
@@ -213,6 +218,134 @@ function ResultRow({ r, name, className }: { r: PajskResult; name: string; class
         <a className="icon-btn" href={`#/pajsk/cetak?murid=${r.studentId}`} title="Cetak slip" aria-label={`Cetak slip ${name}`}><Icon name="printer" size={16} /></a>
       </td>
     </tr>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tab: students one action away from the next grade (Pro)
+// ---------------------------------------------------------------------------
+function leverText(l: UpgradeLever, unitOf: (c: PajskComponent) => string): string {
+  const where = l.components.map(unitOf).join(', ');
+  switch (l.kind) {
+    case 'aktif': return `Tanda ahli aktif (${where})`;
+    case 'penilaian': return `Nilai komitmen + sumbangan, sekurang-kurangnya ${l.need} markah (${where})`;
+    case 'kehadiran': return `Hadir ${l.need} perjumpaan lagi (${where})`;
+    case 'penglibatan': return `Sertai 1 program peringkat ${PROGRAM_LEVEL_LABEL[l.level!].toLowerCase()} sebagai peserta (${where})`;
+    case 'ekstra': return `Ekstra kurikulum ${l.need} markah`;
+  }
+}
+
+function Upgrades({ pajsk }: { pajsk: Pajsk }) {
+  const { data, year, studentById, isStaff } = useSchool();
+  const rubric = pajsk.rubric!.rubric;
+  const results = pajsk.results!;
+  const [klass, setKlass] = useState('');
+  const [kind, setKind] = useState<UpgradeLeverKind | ''>('');
+
+  const unitName = useMemo(() => new Map(data!.units.map((u) => [u.id, u.name])), [data]);
+  const hints = useMemo(() => gradeUpgrades(rubric, results.values()), [rubric, results]);
+  const classes = useMemo(() => [...new Set(hints.map((h) => studentById.get(h.studentId)?.className ?? ''))]
+    .filter(Boolean).sort((a, b) => a.localeCompare(b, 'ms', { numeric: true })), [hints, studentById]);
+  const inClass = hints.filter((h) => !klass || studentById.get(h.studentId)?.className === klass);
+  const counts = upgradeCounts(inClass);
+  const rows = inClass
+    .filter((h) => !kind || h.levers.some((l) => l.enough && l.kind === kind))
+    .map((h) => ({ h, s: studentById.get(h.studentId)! }))
+    .filter((x) => x.s);
+  const oneStep = inClass.filter((h) => h.levers.some((l) => l.enough)).length;
+  const toB = inClass.filter((h) => h.next === 'B' && h.levers.some((l) => l.enough)).length;
+  const unitOf = (studentId: string) => (c: PajskComponent) => {
+    const id = results.get(studentId)?.components[c]?.evidence.unitId;
+    return id ? unitName.get(id) ?? c : c;
+  };
+
+  function exportCsv() {
+    downloadCsv(`pajsk-peluang-naik-gred-${year}${klass ? `-${slug(klass)}` : ''}.csv`,
+      ['Nama', 'Kelas', 'Markah', 'Gred', 'Gred seterusnya', 'Perlu (markah)', 'Satu tindakan sudah mencukupi', 'Tindakan lain (tidak mencukupi sendiri)'],
+      rows.map(({ h, s }) => {
+        const u = unitOf(h.studentId);
+        return [s.name, s.className, h.final, h.grade, h.next, h.gap,
+          h.levers.filter((l) => l.enough).map((l) => leverText(l, u)).join('; '),
+          h.levers.filter((l) => !l.enough).map((l) => `${leverText(l, u)} → ${fmt(l.final)}`).join('; ')];
+      }));
+  }
+
+  return (
+    <>
+      <div className="grid g3">
+        <div className="card stat hero"><div className="ico"><Icon name="trophy" /></div><div>
+          <small>Naik gred dengan 1 tindakan</small><strong>{oneStep}</strong><span className="sub">murid{klass ? ` · ${klass}` : ''}</span></div></div>
+        <div className="card stat"><div className="ico"><Icon name="award" /></div><div>
+          <small>Boleh naik ke gred B</small><strong>{toB}</strong><span className="sub">daripada C, dengan 1 tindakan</span></div></div>
+        <div className="card stat"><div className="ico"><Icon name="calendar" /></div><div>
+          <small>Melalui 1 program zon / daerah</small><strong>{counts.penglibatan}</strong><span className="sub">murid · rancang penyertaan luar sekolah</span></div></div>
+      </div>
+
+      {!pajsk.pro ? (
+        <Card>
+          <Empty icon="award" title="Senarai murid dan tindakan tersedia dalam Pelan Pro">
+            KokoHub mengira, bagi setiap murid, satu tindakan yang cukup untuk naik ke gred seterusnya: tanda ahli aktif, lengkapkan penilaian,
+            hadir perjumpaan, sertai satu program luar sekolah, atau ekstra kurikulum.{' '}
+            {isStaff ? <a href="#/langganan">Lihat Pelan Pro</a> : 'Maklumkan Setiausaha Kokurikulum.'}
+          </Empty>
+        </Card>
+      ) : (
+        <Card title="Murid hampir naik gred" icon="users" pad={false}
+          actions={<Button variant="secondary" icon="file" onClick={exportCsv} disabled={!rows.length}>Eksport CSV</Button>}>
+          <div style={{ padding: '12px 12px 0' }}>
+            <p className="hint" style={{ margin: 0 }}>
+              Murid yang kurang <b>5 markah atau kurang</b> daripada gred seterusnya. Setiap cadangan ialah <b>satu tindakan sahaja</b>, dikira dengan formula yang sama seperti markah murid.
+              Penglibatan dikira sebagai jenis I (peserta). Kehadiran hanya membantu jika masih ada perjumpaan sebelum tarikh akhir pengisian SPPB.
+            </p>
+          </div>
+          <div className="row filters" style={{ padding: '12px' }}>
+            <Select value={klass} onChange={(e) => setKlass(e.target.value)} aria-label="Tapis kelas">
+              <option value="">Semua kelas</option>
+              {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+            </Select>
+            <div className="chips" role="group" aria-label="Tapis tindakan">
+              <button type="button" className={`chip ${kind === '' ? 'on' : ''}`} onClick={() => setKind('')}>Semua ({inClass.length})</button>
+              {UPGRADE_LEVER_KINDS.filter((k) => counts[k] > 0).map((k) => (
+                <button key={k} type="button" className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>
+                  {UPGRADE_LEVER_LABEL[k]} ({counts[k]})
+                </button>
+              ))}
+            </div>
+          </div>
+          {rows.length ? (
+            <div className="table-wrap">
+              <table className="table upgrade-table">
+                <thead><tr><th>Nama</th><th>Kelas</th><th className="num">Markah</th><th>Gred</th><th className="num">Perlu</th><th>Tindakan</th></tr></thead>
+                <tbody>
+                  {rows.map(({ h, s }) => {
+                    const u = unitOf(h.studentId);
+                    const enough = h.levers.filter((l) => l.enough && (!kind || l.kind === kind));
+                    const best = h.levers.filter((l) => !l.enough).sort((a, b) => b.final - a.final)[0];
+                    return (
+                      <tr key={h.studentId}>
+                        <td><a href={`#/profil-murid?id=${h.studentId}`}>{s.name}</a></td>
+                        <td>{s.className}</td>
+                        <td className="num"><b>{fmt(h.final)}</b></td>
+                        <td className="nowrap">
+                          <Badge color={GRADE_COLOR[h.grade] ?? '#475569'}>{h.grade}</Badge> → <Badge color={GRADE_COLOR[h.next] ?? '#475569'}>{h.next}</Badge>
+                        </td>
+                        <td className="num">+{fmt(h.gap)}</td>
+                        <td>
+                          <ul className="levers">
+                            {enough.map((l) => <li key={l.kind} className="ok"><Icon name="check" size={14} />{leverText(l, u)}</li>)}
+                            {!enough.length && best && <li className="partial">Paling dekat: {leverText(best, u)} → {fmt(best.final)}</li>}
+                          </ul>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : <Empty icon="trophy" title="Tiada murid dalam senarai">Tiada murid yang hampir ke gred seterusnya bagi tapisan ini.</Empty>}
+        </Card>
+      )}
+    </>
   );
 }
 

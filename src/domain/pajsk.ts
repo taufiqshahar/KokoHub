@@ -401,6 +401,20 @@ export function attendanceMarks(r: PajskRubric, present: number): number {
   return Math.min(r.max.kehadiran, round2(present * r.attendance.perMeeting));
 }
 
+/**
+ * Final-score arithmetic (KPM section 7 and 3.2), shared by the engine and by
+ * what-if simulations so both always agree: best `bestOf` component totals
+ * (missing ones count as zero), ÷ max × 100, plus ekstra, capped at 100.
+ */
+export function scoreFromTotals(r: PajskRubric, totals: readonly number[], extra: number): { average: number; converted: number; final: number } {
+  const best = [...totals].sort((a, b) => b - a).slice(0, r.bestOf);
+  const average = round2(best.reduce((s, t) => s + t, 0) / r.bestOf);
+  const max = componentMax(r);
+  const converted = max > 0 ? round2((average / max) * 100) : 0;
+  const ex = totals.length ? Math.min(r.extraMax, Math.max(0, extra)) : 0;
+  return { average, converted, final: Math.min(100, round2(converted + ex)) };
+}
+
 export function gradeFor(r: PajskRubric, final: number): string {
   return [...r.grades].sort((a, b) => b.min - a.min).find((g) => final >= g.min)?.grade ?? r.grades[r.grades.length - 1]?.grade ?? '-';
 }
@@ -448,7 +462,6 @@ export function computePajsk(input: PajskInput): Map<string, PajskResult> {
     }
   }
 
-  const max = componentMax(r);
   const out = new Map<string, PajskResult>();
   for (const studentId of input.studentIds) {
     const components: PajskResult['components'] = {};
@@ -496,11 +509,9 @@ export function computePajsk(input: PajskInput): Map<string, PajskResult> {
       .sort((a, b) => components[b]!.total - components[a]!.total || PAJSK_COMPONENTS.indexOf(a) - PAJSK_COMPONENTS.indexOf(b));
     const counted = ranked.slice(0, r.bestOf);
     // Missing components count as zero: averaging over fewer would reward joining less.
-    const average = round2(counted.reduce((s, c) => s + components[c]!.total, 0) / r.bestOf);
-    const converted = max > 0 ? round2((average / max) * 100) : 0;
     const ex = extra.get(studentId);
     const extraMarks = ranked.length && ex ? Math.min(r.extraMax, Math.max(0, ex.marks)) : 0;
-    const final = Math.min(100, round2(converted + extraMarks));
+    const { average, converted, final } = scoreFromTotals(r, ranked.map((c) => components[c]!.total), extraMarks);
     out.set(studentId, {
       studentId, components, counted, average, converted,
       extra: extraMarks, extraElement: extraMarks > 0 ? ex?.element : undefined,

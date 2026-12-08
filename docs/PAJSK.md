@@ -58,6 +58,24 @@ Fail yang dijana oleh butang **Eksport SPPB** (`src/domain/sppb.ts`):
 
 Susunan medan diambil daripada panduan guru yang diterbitkan pihak ketiga, kerana manual pengguna SPPB tidak dapat diakses secara awam. Sahkan susunannya dengan skrin SPPB sebenar sebelum dijadikan bahan jualan.
 
+### Peluang naik gred (Pelan Pro)
+
+Tab **Peluang naik gred** (`src/domain/pajskUpgrade.ts`) menyenaraikan murid yang kurang 5 markah atau kurang daripada gred seterusnya. Bagi setiap murid, ia menunjukkan **satu tindakan** yang sudah mencukupi untuk naik gred:
+
+| Tindakan | Siapa | Contoh cadangan |
+|---|---|---|
+| Tanda ahli aktif | Guru penasihat | Tanda ahli aktif (KADET POLIS, KELAB ROBOTIK) |
+| Lengkapkan penilaian | Guru penasihat | Nilai komitmen + sumbangan, sekurang-kurangnya 4 markah |
+| Hadir perjumpaan | Murid / guru | Hadir 2 perjumpaan lagi (PENGAKAP) |
+| Penglibatan luar sekolah | SU / guru | Sertai 1 program peringkat zon sebagai peserta |
+| Ekstra kurikulum | PK | Ekstra kurikulum 3 markah |
+
+Peraturan:
+- Setiap cadangan disemak dengan `scoreFromTotals`, iaitu fungsi yang sama digunakan oleh enjin markah, supaya sistem tidak menjanjikan gred yang tidak akan diberi oleh pengiraan sebenar. Ujian E2E menjalankan satu cadangan dan menyemak gred murid itu benar-benar naik.
+- Cadangan penglibatan dihadkan kepada peringkat **zon/daerah**. Peringkat lebih tinggi bergantung pada kemenangan terlebih dahulu, jadi bukan tindakan yang boleh diatur sekolah.
+- Murid yang jaraknya lebih daripada 5 markah tidak disenaraikan, kerana "satu tindakan" untuk mereka bermaksud sesuatu yang besar, contohnya 8 markah ekstra.
+- Pelan Asas hanya melihat jumlah murid. Senarai nama dan tindakan ialah ciri Pro. Sekatan ini dibuat di skrin sahaja (data asas sekolah tetap terbuka), kerana ini ciri analisis, bukan data sekolah.
+
 ### Implikasi markah (penting untuk demo dan jualan)
 
 Ikut jadual KPM, ahli biasa yang hadir penuh, tanpa penglibatan di luar sekolah dan tanpa ekstra kurikulum, hanya mencapai sekitar **58/100 (gred C)**: jawatan 4, komitmen 10, sumbangan 10 dan kehadiran 40, iaitu 64 daripada 110. Gred B memerlukan sekurang-kurangnya satu penglibatan peringkat zon atau lebih tinggi, jawatan, atau ekstra kurikulum. Data demo mencerminkan hal ini: kebanyakan murid mendapat C, kira-kira seperlima B, dan gred D datang daripada penilaian yang belum lengkap.
@@ -69,3 +87,4 @@ Ikut jadual KPM, ahli biasa yang hadir penuh, tanpa penglibatan di luar sekolah 
 | Kira markah, penilaian guru, ekstra kurikulum, CSV | ✅ | ✅ |
 | Sahkan rubrik (RPC `save_pajsk_rubric`, ralat KH403) | ❌ | ✅ |
 | Slip tanpa tanda DRAF | ❌ | ✅ (selepas rubrik disahkan) |
+| Peluang naik gred: senarai murid dan tindakan | Jumlah sahaja | ✅ |
