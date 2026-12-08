@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:db": "bash supabase/tests/run.sh",
     "bench:db": "bash supabase/bench/run.sh",
+    "test:backup": "bash scripts/backup/selftest.sh",
     "test:functions": "cd supabase/functions && npx -y deno@2 test --no-prompt"
   },
   "dependencies": {

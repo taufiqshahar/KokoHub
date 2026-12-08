@@ -1,13 +1,15 @@
--- Synthetic load: 100 schools × 1,000 students, 39 units each (13 per PAJSK component) and
+-- Synthetic load: 100 schools × 1,000 students (psql -v schools=N -v students=N for less), 39 units each (13 per PAJSK component) and
 -- 40 teachers advising them, 16 meetings per unit, every student in one unit per component → 4.8 M attendance rows.
 -- Users: school N's teacher has user id = school id; school 43 also has an admin.
+\if :{?schools} \else \set schools 100 \endif
+\if :{?students} \else \set students 1000 \endif
 set session_replication_role = replica;  -- seed fast: no triggers / FK checks
 insert into public.schools (id, name, level, current_year)
-select ('00000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid, 'SMK BENCH ' || i, 'menengah', 2027 from generate_series(1, 100) i;
+select ('00000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid, 'SMK BENCH ' || i, 'menengah', 2027 from generate_series(1, :schools) i;
 insert into public.school_members (school_id, user_id, role)
 select id, id, 'teacher' from public.schools;
 insert into public.school_members (school_id, user_id, role)
-values ('00000000-0000-0000-0000-000000000043', '00000000-0000-0000-0000-0000000000ad', 'admin');
+select id, '00000000-0000-0000-0000-0000000000ad', 'admin' from public.schools where id = '00000000-0000-0000-0000-000000000043';
 create temp table c (comp public.component, k int);
 insert into c values ('KP',0),('SP',1),('PBB',2);
 insert into public.units (id, school_id, component, name)
@@ -21,7 +23,7 @@ from (select t.*, row_number() over (partition by school_id order by id) rn from
 join (select u.*, row_number() over (partition by school_id order by id) rn from public.units u) u
   on u.school_id = t.school_id and u.rn = 1 + (t.rn - 1) % 39;
 insert into public.students (id, school_id, name, grade, class_name)
-select gen_random_uuid(), s.id, 'MURID ' || j, 1 + j % 5, (1 + j % 5) || ' K' || (j % 6) from public.schools s, generate_series(1, 1000) j;
+select gen_random_uuid(), s.id, 'MURID ' || j, 1 + j % 5, (1 + j % 5) || ' K' || (j % 6) from public.schools s, generate_series(1, :students) j;
 -- each student joins one unit per component
 insert into public.memberships (school_id, year, student_id, unit_id, component)
 select st.school_id, 2027, st.id, u.id, u.component

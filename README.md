@@ -99,6 +99,7 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 | `npm test` | Ujian unit domain (Vitest) |
 | `npm run test:db` | Ujian RLS/RPC/pengebilan/laporan tahunan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
 | `npm run bench:db` | Ujian beban: 100 sekolah × 1,000 murid (4.8 juta rekod kehadiran, ~1 GB). Gagal jika mana-mana pertanyaan satu sekolah melebihi 500 ms. Jalankan selepas mengubah polisi RLS, view atau indeks. |
+| `npm run test:backup` | Ujian kendiri skrip backup: dump → restore → banding manifest, dan pastikan bilangan salah, checksum salah, data rosak dan definisi diubah **ditolak**. Turut menguji penyulitan `age` jika dipasang. |
 | `npm run test:functions` | Ujian Edge Functions pembayaran & e-mel (Deno, dimuat turun automatik melalui `npx`) |
 
 ## Struktur
@@ -115,9 +116,13 @@ supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
   bench/       ujian beban 100 sekolah (npm run bench:db)
+  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29) + PAJSK (33) + PAJSK KPM/Pro (30)
 workers/
   notify/      Cloudflare Worker: peringatan, laporan PAJSK bulanan, outbox e-mel (docs/WORKERS.md)
-  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29) + PAJSK (33) + PAJSK KPM/Pro (30)
+scripts/
+  backup/      backup harian: dump, semakan restore, ujian kendiri (docs/BACKUP.md)
+.github/workflows/
+  backup.yml   backup harian tersulit ke Cloudflare R2
 ```
 
 ## Prestasi pada skala
@@ -142,3 +147,4 @@ Peraturan untuk polisi baharu (dikuatkuasakan oleh `supabase/tests/67_rls_perfor
 - Gambar disimpan dalam bucket peribadi `school-media/{school_id}/...` dan diakses dengan URL bertandatangan.
 - Setiap perubahan pada jadual utama direkodkan dalam `audit_log`.
 - Sistem menghalang sekolah daripada kehilangan admin terakhir.
+- Pangkalan data dibackup setiap hari, disulitkan dengan kunci awam `age`, ke Cloudflare R2. Setiap backup dipulihkan dan disemak sebelum dimuat naik. Kunci peribadi disimpan di luar talian. Lihat [docs/BACKUP.md](docs/BACKUP.md).

@@ -1,0 +1,103 @@
+# Daily encrypted backup of the production database to Cloudflare R2.
+# Every run restores the dump into an empty PostgreSQL and checks it against the
+# manifest (row counts + schema fingerprint) BEFORE uploading, then downloads the
+# upload again and compares checksums. A failed run e-mails the repository owner
+# (GitHub notifies on failed scheduled workflows). Setup: docs/BACKUP.md.
+name: backup
+
+on:
+  schedule:
+    - cron: '17 19 * * *'   # 03:17 Malaysia time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      restore:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: restore-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PG_MAJOR: '17'
+      OUT: ${{ runner.temp }}/backup
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      # R2 does not take the newer default integrity headers of recent AWS CLI versions.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+        run: |
+          missing=""
+          for v in DATABASE_URL AGE_RECIPIENT R2_ACCOUNT_ID R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          [ -z "$missing" ] || { echo "::error::Missing settings:$missing (see docs/BACKUP.md)"; exit 1; }
+          [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] || { echo "::error::BACKUP_AGE_RECIPIENT is not an age public key"; exit 1; }
+
+      - name: Install PostgreSQL ${{ env.PG_MAJOR }} client and age
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-client-$PG_MAJOR" age jq >/dev/null
+          echo "/usr/lib/postgresql/$PG_MAJOR/bin" >> "$GITHUB_PATH"
+
+      - name: Dump (one consistent snapshot)
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          name="$(scripts/backup/backup.sh "$OUT")"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          jq '{name, files, policies, rows: ([.counts[]] | add), tables: (.counts | length)}' "$OUT/$name.json"
+
+      - name: Restore into an empty database and compare with the manifest
+        env:
+          RESTORE_URL: postgresql://postgres:restore-only@localhost:5432/postgres
+        run: scripts/backup/verify.sh "$OUT"
+
+      - name: Encrypt
+        env:
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          tar -C "$OUT" -cf - . | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/$NAME.tar.age"
+          head -c 21 "$RUNNER_TEMP/$NAME.tar.age" | grep -q '^age-encryption.org/v1' || { echo "::error::not an age file"; exit 1; }
+          cp "$OUT/$NAME.json" "$RUNNER_TEMP/$NAME.json"
+          rm -rf "$OUT"   # no plaintext data left on the runner
+
+      - name: Upload to R2 and check the stored copy
+        run: |
+          prefixes="daily"
+          [ "$(date -u +%d)" = "01" ] && prefixes="daily monthly"
+          for p in $prefixes; do
+            for f in "$NAME.tar.age" "$NAME.json"; do
+              aws s3 cp --only-show-errors --endpoint-url "$R2_ENDPOINT" "$RUNNER_TEMP/$f" "s3://$R2_BUCKET/$p/$f"
+            done
+            aws s3 cp --only-show-errors --endpoint-url "$R2_ENDPOINT" "s3://$R2_BUCKET/$p/$NAME.tar.age" "$RUNNER_TEMP/check.age"
+            [ "$(sha256sum < "$RUNNER_TEMP/check.age")" = "$(sha256sum < "$RUNNER_TEMP/$NAME.tar.age")" ] \
+              || { echo "::error::$p/$NAME.tar.age in R2 differs from what was uploaded"; exit 1; }
+            echo "stored $p/$NAME.tar.age ($(stat -c %s "$RUNNER_TEMP/$NAME.tar.age") bytes)"
+          done
