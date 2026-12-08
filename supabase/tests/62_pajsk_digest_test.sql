@@ -162,7 +162,7 @@ select t_assert((select count(*) = 0 from billing_claim_notifications(200, (sele
 reset role;
 update schools set pajsk_digest = false where id = :'sm';
 set role service_role;
-select t_assert(not pg_temp.due('apr-day', :'sm'), 'switched off: not due');
+select t_assert(pg_temp.due('apr-day', :'sm'), 'switched off: still due, so the month''s snapshot is kept (the PK row is recorded as skipped)');
 
 reset role;
 update schools set pajsk_digest = true, plan_expires_at = '2027-03-01 04:00+00' where id = :'sm';

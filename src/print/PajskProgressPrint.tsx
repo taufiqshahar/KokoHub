@@ -56,8 +56,8 @@ export function PajskProgressPrint() {
   if (!r) {
     return (
       <Empty icon="file" title={`Belum ada data bulanan bagi ${year}`}>
-        KokoHub menyimpan gambaran markah PAJSK pada awal setiap bulan (Mac–November) bersama e-mel laporan bulanan.
-        Laporan ini terbuka selepas gambaran pertama disimpan. Pastikan sekurang-kurangnya satu laporan e-mel di Tetapan aktif.
+        KokoHub menyimpan gambaran markah PAJSK secara automatik pada awal setiap bulan (Mac–November), walaupun laporan e-mel dimatikan.
+        Laporan ini terbuka selepas gambaran pertama disimpan.
         <p><a href="#/pajsk">Kembali ke PAJSK</a></p>
       </Empty>
     );

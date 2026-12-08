@@ -189,6 +189,20 @@ Deno.test('enqueueDigests: one school failing never blocks the others', async ()
     'a failed snapshot is logged, not fatal; a failed previous-snapshot read is retried like any read');
 });
 
+Deno.test('enqueueDigests: both e-mails off still keeps the month\'s snapshot', async () => {
+  const saved: string[] = [];
+  // The database records the PK row as skipped ("Laporan kepada PK dimatikan") and queues nothing.
+  const n = await enqueueDigests({
+    due: async () => [school({ school_id: 'q', advisors: false })],
+    input: async () => input(),
+    previous: async () => null,
+    enqueue: async () => ({ recorded: true, pending: 0 }),
+    snapshot: async (id, month, _y, data) => { saved.push(`${id}:${month}:${Object.keys(data.grades).length}`); },
+  });
+  assert.equal(n, 0, 'nothing sent');
+  assert.deepEqual(saved, ['q:2027-03:6'], 'snapshot stored for the Laporan Kemajuan');
+});
+
 // ---- e-mail ----------------------------------------------------------------------------
 function digestRow(payload: Partial<DigestPayload> = {}): NotificationRow {
   const base = buildDigest(school(), input()).payload;

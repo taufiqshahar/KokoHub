@@ -100,7 +100,7 @@ Peraturan:
 - Setiap murid dibanding dari gambaran pertamanya. Murid yang mula dinilai pada bulan Jun dibanding dari bulan Jun.
 - "Dalam senarai" dikira hanya jika murid berada dalam senarai semasa masih pada gred asalnya, iaitu senarai itu menunjuk kepada langkah yang kemudiannya diambil.
 - Unit RS tidak disenaraikan. Unit disusun mengikut perjumpaan kerana gred ialah hasil semua komponen, bukan sumbangan satu unit.
-- Gambaran disimpan hanya apabila sekurang-kurangnya satu laporan e-mel aktif (lihat Tetapan). Sebelum gambaran pertama, halaman ini menerangkan sebabnya.
+- Gambaran disimpan setiap bulan bagi setiap sekolah yang pelannya belum dikunci, **walaupun kedua-dua laporan e-mel dimatikan**. Jika tidak, sekolah yang mematikan e-mel akan mendapat laporan kosong pada November, iaitu bulan keputusan belanjawan. Sebelum gambaran pertama, halaman ini menerangkan sebabnya.
 
 Tafsiran: markah awal tahun rendah kerana kehadiran, penilaian dan ekstra belum direkod. Kenaikan menggambarkan penglibatan dan kelengkapan rekod, dan nota pada laporan menyatakan hal ini supaya angka tidak dibaca berlebihan.
 

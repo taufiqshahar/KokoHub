@@ -53,6 +53,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261212000000_pajsk_digest_advisors.sql
    supabase/migrations/20261213000000_pajsk_digest_progress.sql
    supabase/migrations/20261214000000_pajsk_progress_report.sql
+   supabase/migrations/20261215000000_pajsk_snapshot_always.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:

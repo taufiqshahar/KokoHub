@@ -54,7 +54,7 @@ select t_assert(pg_temp.adv(:'sq') is false, 'basic school: due for the PK diges
 reset role;
 update schools set pajsk_digest = false where id = :'sq';
 set role service_role;
-select t_assert(pg_temp.adv(:'sq') is null, 'basic school with the PK digest off: not due at all');
+select t_assert(pg_temp.adv(:'sq') is false, 'basic school with the PK digest off: still due (snapshot), no advisor digests');
 reset role;
 update schools set pajsk_digest = false where id = :'sp';
 set role service_role;

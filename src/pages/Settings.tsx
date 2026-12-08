@@ -153,6 +153,7 @@ export function Settings() {
               Setiap guru penasihat menerima nama murid unit mereka sendiri yang boleh naik gred, berserta tindakan yang perlu diambil oleh guru itu: tanda ahli aktif, penilaian, kehadiran atau program zon.
               {!pro && isStaff && <> <a href="#/langganan">Lihat Pelan Pro</a></>}
             </p>
+            <p className="hint">Mematikan e-mel tidak menjejaskan {isStaff ? <a href="#/pajsk/kemajuan">Laporan Kemajuan PAJSK</a> : 'Laporan Kemajuan PAJSK'}: gambaran markah tetap disimpan setiap bulan.</p>
             {repo.mode === 'demo' && <p className="hint" style={{ marginBottom: 0 }}>Mod demo: tiada e-mel dihantar.</p>}
           </Card>
 
