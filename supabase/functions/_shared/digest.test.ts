@@ -149,6 +149,8 @@ Deno.test('progress copy', () => {
     'Sejak laporan Mac 2027: belum ada murid naik gred. Tindakan dalam senarai di bawah boleh mengubahnya bulan ini. Purata markah murid turun 0.5 markah. 2 murid turun gred, biasanya kerana pembetulan data atau perubahan rubrik. Semak tab Markah murid.');
   const pk = renderNotification(digestRow({ progress: { since: '2027-02', improved: 3, from_list: 2, down: 0, avg_delta: 0 } }), APP);
   assert.ok(pk.text.indexOf('Sejak laporan Februari 2027: 3 murid naik gred, termasuk 2') < pk.text.indexOf('Laporan PAJSK bulanan'), 'PK: progress first');
+  assert.ok(pk.html.includes('background:#ecfdf5;border-left:4px solid #059669') && pk.html.includes('3 murid naik gred, termasuk 2'), 'PK: highlighted box');
+  assert.ok(!renderNotification(digestRow(), APP).html.includes('#ecfdf5'), 'no box in the first month');
   const adv = buildDigest(school(), input({ advisors: ADVISORS })).advisors[0]!.payload;
   const t = renderNotification({ id: 'n', school_id: 'sch-1', kind: 'pajsk_digest_advisor', invoice_id: null, recipients: [],
     payload: { ...adv, progress: { since: '2027-02', improved: 2 } } as unknown as Record<string, unknown> }, APP);

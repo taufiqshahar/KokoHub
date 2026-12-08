@@ -61,6 +61,8 @@ interface Draft {
   footer?: string;
   /** Defaults to "Salam sejahtera Tuan/Puan,". */
   greeting?: string;
+  /** Good news shown in a box before the paragraphs (e.g. progress since last month). */
+  highlight?: string;
 }
 
 /** "2027-03" → "Mac 2027". */
@@ -118,10 +120,10 @@ function advisorDraft(n: NotificationRow, base: string, school: string): Draft {
     subject: `PAJSK ${month}: ${near} murid unit anda boleh naik gred`,
     heading: `${near} murid ${units.length === 1 ? units[0] : 'unit anda'} boleh naik gred`,
     greeting: `Salam sejahtera ${addressTeacher(str(p.teacher_name))},`,
+    highlight: p.progress && typeof p.progress === 'object' && num((p.progress as Record<string, unknown>).improved) > 0
+      ? `Sejak laporan ${monthMs((p.progress as Record<string, unknown>).since)}: ${num((p.progress as Record<string, unknown>).improved)} murid ${where} naik gred. Terima kasih atas usaha Cikgu.`
+      : undefined,
     paragraphs: [
-      ...(p.progress && typeof p.progress === 'object' && num((p.progress as Record<string, unknown>).improved) > 0
-        ? [`Sejak laporan ${monthMs((p.progress as Record<string, unknown>).since)}: ${num((p.progress as Record<string, unknown>).improved)} murid ${where} naik gred. Terima kasih atas usaha Cikgu.`]
-        : []),
       `Bulan ini, ${near} murid ${where} berada dalam lingkungan 5 markah daripada gred PAJSK seterusnya. Tindakan di sebelah setiap nama sudah mencukupi untuk murid itu naik satu gred.`,
     ],
     table: {
@@ -154,8 +156,8 @@ function digestDraft(n: NotificationRow, base: string, school: string): Draft {
   return {
     subject: `PAJSK ${month}: ${near} murid boleh naik gred dengan satu tindakan`,
     heading: `${near} murid boleh naik gred bulan ini`,
+    highlight: progressLine(p.progress) || undefined,
     paragraphs: [
-      ...(progressLine(p.progress) ? [progressLine(p.progress)] : []),
       `Laporan PAJSK bulanan ${school}${month ? ` bagi ${month}` : ''}: ${near} murid berada dalam lingkungan 5 markah daripada gred seterusnya dan boleh naik dengan satu tindakan sahaja${toB ? `, termasuk ${toB} murid yang boleh naik ke gred B` : ''}.`,
       ...(spread ? [`Taburan gred semasa (${num(p.graded)} murid): ${spread}.`] : []),
       'Murid ini boleh naik gred jika:',
@@ -302,6 +304,7 @@ export function renderNotification(n: NotificationRow, appUrl: string): Rendered
   const text = [
     d.greeting ?? 'Salam sejahtera Tuan/Puan,',
     '',
+    ...(d.highlight ? [d.highlight, ''] : []),
     ...d.paragraphs.flatMap((x) => [x, '']),
     ...(bullets ? [...bullets.map((b) => `• ${b}`), ''] : []),
     ...(d.table ? [...d.table.rows.map((r, i) => `${i + 1}. ${r.join(' | ')}`), ''] : []),
@@ -323,6 +326,7 @@ export function renderNotification(n: NotificationRow, appUrl: string): Rendered
 <tr><td style="padding:24px">
 <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">${escapeHtml(d.heading)}</h1>
 <p style="margin:0 0 12px;font-size:15px;line-height:1.55">${escapeHtml(d.greeting ?? 'Salam sejahtera Tuan/Puan,')}</p>
+${d.highlight ? `<p style="margin:0 0 14px;padding:12px 14px;background:#ecfdf5;border-left:4px solid #059669;border-radius:6px;font-size:15px;line-height:1.55;color:#065f46">${escapeHtml(d.highlight)}</p>` : ''}
 ${d.paragraphs.map((x) => `<p style="${P}">${escapeHtml(x)}</p>`).join('\n')}
 ${bullets ? `<ul style="margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.55">${bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}
 ${d.table ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 0 16px;font-size:13px;line-height:1.4">
