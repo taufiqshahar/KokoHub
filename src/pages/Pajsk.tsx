@@ -96,7 +96,7 @@ export function Pajsk({ initialTab }: { initialTab?: string }) {
 // Tab 1: per-student results
 // ---------------------------------------------------------------------------
 function StudentResults({ pajsk }: { pajsk: Pajsk }) {
-  const { data, year, studentById } = useSchool();
+  const { data, year, studentById, isStaff } = useSchool();
   const results = pajsk.results!;
   const rubric = pajsk.rubric!.rubric;
   const max = componentMax(rubric);
@@ -147,7 +147,8 @@ function StudentResults({ pajsk }: { pajsk: Pajsk }) {
         <div className="card stat"><div className="ico"><Icon name="edit" /></div><div><small>Belum dinilai</small><strong>{pending}</strong><span className="sub">komitmen / sumbangan</span></div></div>
       </div>
 
-      <Card title="Taburan gred" icon="list">
+      <Card title="Taburan gred" icon="list"
+        actions={isStaff ? <LinkButton href="#/pajsk/kemajuan" variant="secondary" icon="printer">Laporan kemajuan</LinkButton> : undefined}>
         <div className="grade-dist">
           {dist.map((d) => (
             <div key={d.grade} className="grade-bar" style={{ ['--g' as string]: GRADE_COLOR[d.grade] ?? '#475569' }}>

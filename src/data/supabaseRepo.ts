@@ -5,6 +5,7 @@ import type {
 } from '../domain/types';
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 import type { UnitReview, UnitReviewInput } from '../domain/annual';
+import type { PajskSnapshotRow } from '../domain/pajskProgress';
 import { isCertificateToken, type Certificate, type PublicCertificate } from '../domain/certificates';
 import {
   isCurrentRubric, parseRubric, type PajskAssessment, type PajskComponent, type PajskExtra, type PajskRubric, type PajskRubricRow,
@@ -445,6 +446,11 @@ export class SupabaseRepo implements Repo {
       p_school: schoolId, p_year: year,
       p_rows: rows.map((r) => ({ student_id: r.studentId, element: r.element, marks: r.marks, note: r.note })),
     }))) as number;
+  }
+
+  async listPajskSnapshots(schoolId: string, year: number): Promise<PajskSnapshotRow[]> {
+    const rows = (await run(this.db.rpc('pajsk_progress_snapshots', { p_school: schoolId, p_year: year }))) as PajskSnapshotRow[] | null;
+    return Array.isArray(rows) ? rows : [];
   }
 
   // ---- year-end -------------------------------------------------------------

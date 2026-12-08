@@ -14,6 +14,8 @@ import {
   type PaymentMethod, type PlatformNotification, type PlatformSettings,
 } from '../domain/billing';
 import { validateReview, type UnitReview, type UnitReviewInput } from '../domain/annual';
+import type { PajskSnapshotRow } from '../domain/pajskProgress';
+import { demoSnapshots } from './demoSnapshots';
 import { isCertificateToken, pendingCertificates, type Certificate, type PublicCertificate } from '../domain/certificates';
 import {
   isCurrentRubric, PAJSK_COMPONENTS, PAJSK_EXTRA_ELEMENTS, parseRubric, validateRubric,
@@ -544,6 +546,12 @@ export class DemoRepo implements Repo {
       db.pajskExtras = list;
     });
     return rows.length;
+  }
+
+  async listPajskSnapshots(_s: string, year: number): Promise<PajskSnapshotRow[]> {
+    if (!this.isStaff()) throw new AppError('Hanya PK atau Setiausaha Kokurikulum boleh melihat laporan kemajuan PAJSK.', '42501');
+    await this.tick();
+    return demoSnapshots(this.db, year);
   }
 
   // ---- year-end -------------------------------------------------------------

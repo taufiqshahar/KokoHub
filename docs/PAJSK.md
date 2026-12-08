@@ -84,6 +84,28 @@ Dalam Pelan Pro, **setiap guru penasihat** juga menerima senarai murid unitnya s
 
 Mulai bulan kedua, e-mel dibuka dengan **kemajuan sejak laporan lepas**: berapa murid naik gred, berapa daripadanya ada dalam senarai bulan lepas, dan perubahan purata markah. Ini bukti nilai dalam angka sekolah sendiri, yang boleh dipetik oleh PK semasa memperbaharui langganan.
 
+### Laporan Kemajuan PAJSK (A4)
+
+Butang **Laporan kemajuan** pada kad *Taburan gred* (staf sahaja, `#/pajsk/kemajuan`) mencetak kemajuan sepanjang tahun:
+
+| Bahagian | Isi |
+|---|---|
+| Ringkasan | Murid naik gred, berapa daripadanya pernah dalam senarai "satu tindakan lagi", purata perubahan markah, peratus gred A/B dahulu dan sekarang |
+| 1. Taburan gred mengikut bulan | Satu baris bagi setiap gambaran bulanan, baris *Sekarang* (markah semasa), dan baris *Perubahan* |
+| 2. Unit paling aktif | Disusun mengikut bilangan perjumpaan, dengan bilangan ahli yang naik gred sebagai konteks |
+| Lampiran | Senarai murid yang naik gred (30 sehelai), gred dan markah dahulu dan sekarang |
+
+Peraturan:
+
+- Setiap murid dibanding dari gambaran pertamanya. Murid yang mula dinilai pada bulan Jun dibanding dari bulan Jun.
+- "Dalam senarai" dikira hanya jika murid berada dalam senarai semasa masih pada gred asalnya, iaitu senarai itu menunjuk kepada langkah yang kemudiannya diambil.
+- Unit RS tidak disenaraikan. Unit disusun mengikut perjumpaan kerana gred ialah hasil semua komponen, bukan sumbangan satu unit.
+- Gambaran disimpan hanya apabila sekurang-kurangnya satu laporan e-mel aktif (lihat Tetapan). Sebelum gambaran pertama, halaman ini menerangkan sebabnya.
+
+Tafsiran: markah awal tahun rendah kerana kehadiran, penilaian dan ekstra belum direkod. Kenaikan menggambarkan penglibatan dan kelengkapan rekod, dan nota pada laporan menyatakan hal ini supaya angka tidak dibaca berlebihan.
+
+Akses: RPC `pajsk_progress_snapshots` (`app.is_staff`). Jadual gambaran kekal service role sahaja. Dalam demo, gambaran Mac–November dibina semula daripada rekod bertarikh (`src/data/demoSnapshots.ts`).
+
 Kenapa: tab ini hanya berguna jika dibuka. E-mel bulanan membawa PK kembali ke sistem dengan satu angka yang boleh diambil tindakan, dan itu memacu pembaharuan langganan.
 
 ### Implikasi markah (penting untuk demo dan jualan)

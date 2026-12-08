@@ -7,6 +7,7 @@ import {
   type PajskAssessment, type PajskComponent, type PajskExtra, type PajskExtraElement, type PajskRubricRow,
 } from '../../../src/domain/pajsk.ts';
 import { describeLever, gradeUpgrades, upgradeCounts, type UpgradeLeverKind } from '../../../src/domain/pajskUpgrade.ts';
+import { compareSnapshots, snapshotOf, type PajskSnapshot, type SnapshotComparison } from '../../../src/domain/pajskProgress.ts';
 import type { Component, Membership, Placement, Program, ProgramLevel, StudentAttendanceSummary, Unit } from '../../../src/domain/types.ts';
 
 /** A school owed this month's digest (public.pajsk_digest_due). */
@@ -42,21 +43,9 @@ export interface DigestInput {
 }
 
 /** Stored each month so the next digest can show what changed. */
-export interface DigestSnapshot {
-  /** Every graded student: [final score, grade]. */
-  grades: Record<string, [number, string]>;
-  /** Students who were one action from the next grade. */
-  near: string[];
-}
-
+export type DigestSnapshot = PajskSnapshot;
 /** What changed since the previous digest. */
-export interface DigestProgress {
-  since: string;            // "2027-03"
-  improved: number;         // moved up at least one grade
-  from_list: number;        // ... of whom were on last month's list
-  down: number;             // moved down (data corrections, rubric change)
-  avg_delta: number;        // mean change in final score, students in both months
-}
+export type DigestProgress = SnapshotComparison;
 
 export interface DigestStudent {
   name: string;
@@ -116,28 +105,7 @@ export type DigestBuild = {
   snapshot: DigestSnapshot;
 };
 
-/** Pure: compares two snapshots; `only` limits it to some students (an advisor's units). */
-export function compareSnapshots(
-  gradeOrder: readonly string[], since: string, prev: DigestSnapshot, cur: DigestSnapshot, only?: ReadonlySet<string>,
-): DigestProgress {
-  const rank = (g: string) => gradeOrder.indexOf(g);   // 0 = best
-  const wasNear = new Set(prev.near);
-  let improved = 0, fromList = 0, down = 0, sum = 0, n = 0;
-  for (const [id, [final, grade]] of Object.entries(cur.grades)) {
-    if (only && !only.has(id)) continue;
-    const before = prev.grades[id];
-    if (!before) continue;
-    n++;
-    sum += final - before[0];
-    const a = rank(before[1]), b = rank(grade);
-    if (a < 0 || b < 0) continue;   // grade not in today's rubric
-    if (b < a) {
-      improved++;
-      if (wasNear.has(id)) fromList++;
-    } else if (b > a) down++;
-  }
-  return { since, improved, from_list: fromList, down, avg_delta: n ? Math.round((sum / n) * 100) / 100 : 0 };
-}
+export { compareSnapshots };
 
 /** Pure: the school's records → this month's digest, or the reason not to send one. */
 export function buildDigest(school: DueSchool, input: DigestInput): DigestBuild {
@@ -172,13 +140,12 @@ export function buildDigest(school: DueSchool, input: DigestInput): DigestBuild 
   const actionable = hints.filter((h) => h.levers.some((l) => l.enough));
 
   const grades: Record<string, number> = {};
-  const snapshot: DigestSnapshot = { grades: {}, near: actionable.map((h) => h.studentId) };
+  const snapshot = snapshotOf(results.values(), actionable.map((h) => h.studentId));
   let graded = 0;
   for (const r of results.values()) {
     if (r.grade === 'TL') continue;
     graded++;
     grades[r.grade] = (grades[r.grade] ?? 0) + 1;
-    snapshot.grades[r.studentId] = [r.final, r.grade];
   }
   const gradeOrder = [...rubric.grades].sort((a, b) => b.min - a.min).map((g) => g.grade);
   const prev = input.previous ?? null;

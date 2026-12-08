@@ -10,6 +10,7 @@ import type {
 import type { UnitReview, UnitReviewInput } from '../domain/annual';
 import type { Certificate, PublicCertificate } from '../domain/certificates';
 import type { PajskAssessment, PajskExtra, PajskExtraElement, PajskRubric, PajskRubricRow } from '../domain/pajsk';
+import type { PajskSnapshotRow } from '../domain/pajskProgress';
 import type { BillingPlan, BillToInput, Invoice, PaymentMethod, PlatformNotification, PlatformSettings } from '../domain/billing';
 
 export interface AuthUser {
@@ -124,6 +125,8 @@ export interface Repo {
   listPajskExtras(schoolId: string, year: number): Promise<PajskExtra[]>;
   /** Staff only, all-or-nothing. A row with element null removes the student's entry. */
   savePajskExtras(schoolId: string, year: number, rows: PajskExtraInput[]): Promise<number>;
+  /** Staff only: the monthly snapshots stored by the digest e-mail (Laporan Kemajuan). */
+  listPajskSnapshots(schoolId: string, year: number): Promise<PajskSnapshotRow[]>;
 
   // --- media
   uploadImage(schoolId: string, kind: ImageKind, blob: Blob): Promise<string>;

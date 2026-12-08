@@ -13,6 +13,7 @@ Fungsi teras:
 - Markah PAJSK kokurikulum ikut **Garis Panduan PAJSK Sekolah Menengah KPM** (lihat [docs/PAJSK.md](docs/PAJSK.md)): jawatan (Jadual 3–6, ahli aktif 4 / berdaftar 2), penglibatan I/II/III per murid dalam OPR, kehadiran 3.33 setiap perjumpaan (40 pada ke-12) dan pencapaian dikira automatik; guru penasihat menilai komitmen & khidmat sumbangan; PK merekod ekstra kurikulum. Purata 2 komponen terbaik ÷ 110 × 100 + ekstra (maks. 10) → gred A–E/TL, slip A4 (2 murid sehelai), **peluang naik gred** (murid dalam 5 markah daripada gred seterusnya dan satu tindakan yang mencukupi; Pro), eksport rumusan CSV dan **eksport SPPB** (satu baris bagi setiap murid × tab SPPB, ikut susunan medan borang SPPB Modul PAJSK, untuk guru mengisi markah ke sistem KPM). Jadual markah ialah **rubrik per sekolah per tahun** yang mesti disahkan PK.
 - Pelan Asas dan **Pelan Pro**: semua pelan boleh mengira, menilai dan mengeksport markah PAJSK; pengesahan rubrik dan slip tanpa tanda DRAF memerlukan Pro (atau tempoh percubaan). Dikuatkuasakan dalam pangkalan data (`app.pajsk_official_allowed`).
 - **Laporan PAJSK bulanan melalui e-mel** kepada pentadbir dan PK, contohnya "12 murid boleh naik gred dengan satu tindakan". Dalam Pelan Pro, setiap guru penasihat juga menerima senarai murid unitnya sendiri dengan tindakan yang perlu diambil. Mulai bulan kedua, e-mel menunjukkan berapa murid telah naik gred sejak laporan lepas. Ia menggunakan enjin PAJSK yang sama dan boleh dimatikan di Tetapan.
+- **Laporan Kemajuan PAJSK** (A4, staf, semua pelan): murid yang naik gred sepanjang tahun, taburan gred setiap bulan berbanding sekarang, dan unit paling aktif. Dibina daripada gambaran bulanan yang disimpan bersama e-mel. Untuk mesyuarat PK pada November, sebelum belanjawan dan pembaharuan langganan.
 - Naik tahun dan arkib.
 
 Analisis reka bentuk, perbandingan dengan sistem asal dan pelan fasa 2: [`docs/ANALYSIS.md`](docs/ANALYSIS.md).
@@ -48,6 +49,10 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261208000000_certificates.sql
    supabase/migrations/20261209000000_pajsk.sql
    supabase/migrations/20261210000000_pajsk_kpm.sql
+   supabase/migrations/20261211000000_pajsk_digest.sql
+   supabase/migrations/20261212000000_pajsk_digest_advisors.sql
+   supabase/migrations/20261213000000_pajsk_digest_progress.sql
+   supabase/migrations/20261214000000_pajsk_progress_report.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:

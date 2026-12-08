@@ -34,6 +34,7 @@ import { VerifyCertificate } from './pages/VerifyCertificate';
 import { CertificatePrint } from './print/CertificatePrint';
 import { Pajsk } from './pages/Pajsk';
 import { PajskSlipPrint } from './print/PajskSlipPrint';
+import { PajskProgressPrint } from './print/PajskProgressPrint';
 
 const ACTIVE_KEY = 'kokohub-active-school';
 
@@ -134,6 +135,7 @@ function Routes({ email }: { email: string }) {
   if (path === '/laporan-tahunan/cetak') return needsData ? <Spinner /> : <AnnualReportPrint unit={query.get('unit') ?? 'semua'} />;
   if (path === '/kad-keahlian/cetak') return needsData ? <Spinner /> : <MembershipCardPrint query={query} />;
   if (path === '/pajsk/cetak') return needsData ? <Spinner /> : <PajskSlipPrint query={query} />;
+  if (path === '/pajsk/kemajuan') return needsData ? <Spinner /> : <PajskProgressPrint />;
   const certPrint = match('/opr/:id/sijil/cetak', path);
   if (certPrint) return needsData ? <Spinner /> : <CertificatePrint programId={certPrint.id!} certId={query.get('id') ?? undefined} />;
 
