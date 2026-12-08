@@ -78,6 +78,14 @@ const LEVER_LINE: Record<string, string> = {
   ekstra: 'diberi markah ekstra kurikulum (contohnya NILAM atau khidmat masyarakat)',
 };
 
+/** Names often carry their own title ("PN. ROZITA"): never "Cikgu PN. ROZITA". */
+export function addressTeacher(name: string): string {
+  const n = name.trim().replace(/\s+/g, ' ');
+  if (!n) return 'Cikgu';
+  return /^(CIKGU|CGU|PN|PUAN|EN|ENCIK|TN|TUAN|CIK|DR|HJ|HAJI|HJH|HAJAH|USTAZ|USTAZAH|USTAZHAH|IR|PROF|DATO'?|DATIN|DATUK)\b\.?/i.test(n)
+    ? n : `Cikgu ${n}`;
+}
+
 function advisorDraft(n: NotificationRow, base: string, school: string): Draft {
   const p = n.payload;
   const near = num(p.near);
@@ -89,7 +97,7 @@ function advisorDraft(n: NotificationRow, base: string, school: string): Draft {
   return {
     subject: `PAJSK ${month}: ${near} murid unit anda boleh naik gred`,
     heading: `${near} murid ${units.length === 1 ? units[0] : 'unit anda'} boleh naik gred`,
-    greeting: `Salam sejahtera Cikgu ${str(p.teacher_name)},`.replace(/ ,$/, ','),
+    greeting: `Salam sejahtera ${addressTeacher(str(p.teacher_name))},`,
     paragraphs: [
       `Bulan ini, ${near} murid ${where} berada dalam lingkungan 5 markah daripada gred PAJSK seterusnya. Tindakan di sebelah setiap nama sudah mencukupi untuk murid itu naik satu gred.`,
     ],

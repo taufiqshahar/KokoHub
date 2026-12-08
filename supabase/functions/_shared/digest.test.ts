@@ -1,7 +1,7 @@
 // deno test supabase/functions   (npm run test:functions)
 import { assert } from './test_assert.ts';
 import { buildDigest, enqueueDigests, type DigestInput, type DigestPayload, type DueSchool } from './digest.ts';
-import { monthMs, renderNotification, type NotificationRow } from './emails.ts';
+import { addressTeacher, monthMs, renderNotification, type NotificationRow } from './emails.ts';
 
 const APP = 'https://app.kokohub.my';
 
@@ -163,7 +163,7 @@ Deno.test('advisor e-mail: greeting by name, own students, link to Penilaian uni
     payload: adv as unknown as Record<string, unknown> }, APP);
   assert.equal(r.subject, 'PAJSK Mac 2027: 2 murid unit anda boleh naik gred');
   assert.ok(r.html.includes('>2 murid ROBOTIK boleh naik gred</h1>'), 'heading names the single unit');
-  assert.ok(r.text.startsWith('Salam sejahtera Cikgu CIKGU ROBOT,') && r.html.includes('Salam sejahtera Cikgu CIKGU ROBOT,'), 'greeting');
+  assert.ok(r.text.startsWith('Salam sejahtera CIKGU ROBOT,') && r.html.includes('Salam sejahtera CIKGU ROBOT,'), 'greeting');
   assert.ok(r.text.includes('2. MURID 4 | 5 BESTARI | 36.35 (D → C) | Hadir 3 perjumpaan lagi (ROBOTIK)'), 'table row');
   assert.ok(r.html.includes('https://app.kokohub.my/#/pajsk?tab=unit') && r.html.includes('>Buka Penilaian unit</a>'), 'CTA');
   assert.ok(r.text.includes('sebagai guru penasihat ROBOTIK di SMK UJI') && r.text.includes('Pentadbir sekolah boleh mematikan'), 'footer');
@@ -171,6 +171,15 @@ Deno.test('advisor e-mail: greeting by name, own students, link to Penilaian uni
   const many = renderNotification({ id: 'n-a', school_id: 'sch-1', kind: 'pajsk_digest_advisor', invoice_id: null, recipients: [],
     payload: { ...adv, near: 55 } as unknown as Record<string, unknown> }, APP);
   assert.ok(many.text.includes('Senarai ini menunjukkan 2 murid pertama'), 'truncation note');
+});
+
+Deno.test('advisor greeting: no double title', () => {
+  assert.equal(addressTeacher('ROSLAN BIN AHMAD'), 'Cikgu ROSLAN BIN AHMAD');
+  assert.equal(addressTeacher('PN. ROZITA BINTI HASSAN'), 'PN. ROZITA BINTI HASSAN');
+  assert.equal(addressTeacher('En Azman'), 'En Azman');
+  assert.equal(addressTeacher('USTAZAH NORA'), 'USTAZAH NORA');
+  assert.equal(addressTeacher('PENG LEE'), 'Cikgu PENG LEE', 'a name starting with "PEN…" is not a title');
+  assert.equal(addressTeacher('  '), 'Cikgu');
 });
 
 Deno.test('PK e-mail mentions advisors who got their own list', () => {
