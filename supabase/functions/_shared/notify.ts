@@ -11,17 +11,21 @@ export interface OutgoingEmail {
   idempotencyKey: string;
 }
 
-export interface NotifyDeps {
-  cronSecret: string;
+/** What sending the outbox needs (shared by the Edge Function and the Cloudflare Worker). */
+export interface DrainDeps {
   appUrl: string;
-  enqueueReminders(): Promise<number>;
-  /** Monthly PAJSK digests (digest.ts). A failure here never stops reminders or sending. */
-  enqueueDigests?(): Promise<number>;
   claim(limit: number): Promise<NotificationRow[]>;
   complete(id: string, ok: boolean, error?: string, providerId?: string): Promise<void>;
   send(email: OutgoingEmail): Promise<string>;     // returns provider message id
   pause?(ms: number): Promise<void>;               // provider rate limit (Resend: 2 req/s)
   log?(msg: string, extra?: unknown): void;
+}
+
+export interface NotifyDeps extends DrainDeps {
+  cronSecret: string;
+  enqueueReminders(): Promise<number>;
+  /** Monthly PAJSK digests (digest.ts). A failure here never stops reminders or sending. */
+  enqueueDigests?(): Promise<number>;
 }
 
 const BATCH = 25;
@@ -44,30 +48,37 @@ export async function handleNotify(req: Request, deps: NotifyDeps): Promise<Resp
         deps.log?.('digest run failed', { error: String(e) });
       }
     }
-    for (let b = 0; b < MAX_BATCHES; b++) {
-      const rows = await deps.claim(BATCH);
-      if (!rows.length) break;
-      for (const row of rows) {
-        try {
-          const email = renderNotification(row, deps.appUrl);
-          const providerId = await deps.send({ to: row.recipients, ...email, idempotencyKey: row.id });
-          await deps.complete(row.id, true, undefined, providerId);
-          summary.sent++;
-        } catch (e) {
-          summary.failed++;
-          deps.log?.('send failed', { id: row.id, kind: row.kind, error: String(e) });
-          // Best effort: if even this fails, the row is reclaimed after 30 min.
-          await deps.complete(row.id, false, e instanceof Error ? e.message : String(e)).catch(() => {});
-        }
-        await deps.pause?.(550);
-      }
-      if (rows.length < BATCH) break;
-    }
+    Object.assign(summary, await drainOutbox(deps));
   } catch (e) {
     deps.log?.('notify run failed', { error: String(e), summary });
     return Response.json({ ...summary, error: 'run failed' }, { status: 500 });
   }
   return Response.json(summary);
+}
+
+/** Claims due e-mails in batches and sends them; one bad e-mail never stops the rest. */
+export async function drainOutbox(deps: DrainDeps): Promise<{ sent: number; failed: number }> {
+  const out = { sent: 0, failed: 0 };
+  for (let b = 0; b < MAX_BATCHES; b++) {
+    const rows = await deps.claim(BATCH);
+    if (!rows.length) break;
+    for (const row of rows) {
+      try {
+        const email = renderNotification(row, deps.appUrl);
+        const providerId = await deps.send({ to: row.recipients, ...email, idempotencyKey: row.id });
+        await deps.complete(row.id, true, undefined, providerId);
+        out.sent++;
+      } catch (e) {
+        out.failed++;
+        deps.log?.('send failed', { id: row.id, kind: row.kind, error: String(e) });
+        // Best effort: if even this fails, the row is reclaimed after 30 min.
+        await deps.complete(row.id, false, e instanceof Error ? e.message : String(e)).catch(() => {});
+      }
+      await deps.pause?.(550);
+    }
+    if (rows.length < BATCH) break;
+  }
+  return out;
 }
 
 export interface ResendConfig {

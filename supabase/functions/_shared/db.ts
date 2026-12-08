@@ -6,8 +6,14 @@ export interface RpcAuth {
   bearer: string;   // a user's JWT, or the service-role key
 }
 
-export async function rpc<T>(supabaseUrl: string, fn: string, args: unknown, auth: RpcAuth, fetchFn: typeof fetch = fetch): Promise<T> {
-  const res = await fetchFn(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/${fn}`, {
+export function rpc<T>(supabaseUrl: string, fn: string, args: unknown, auth: RpcAuth, fetchFn: typeof fetch = fetch): Promise<T> {
+  return rpcAt<T>(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1`, fn, args, auth, fetchFn);
+}
+
+/** RPC against a PostgREST root URL, e.g. https://<ref>.supabase.co/rest/v1 or a Neon Data API URL. */
+export async function rpcAt<T>(restUrl: string, fn: string, args: unknown, auth: RpcAuth, fetchFn: typeof fetch = fetch): Promise<T> {
+  if (!/^[a-z_][a-z0-9_]*$/.test(fn)) throw new Error(`Invalid RPC name: ${fn}`);
+  const res = await fetchFn(`${restUrl.replace(/\/+$/, '')}/rpc/${fn}`, {
     method: 'POST',
     headers: {
       apikey: auth.apiKey,

@@ -240,51 +240,64 @@ export interface DigestDeps {
 }
 
 /**
- * Enqueues this month's digests (PK + advisors) for every school owed one; returns
- * how many e-mails are now waiting to be sent. One school's
- * failure never blocks the others: a read error is retried on the next run; a
- * build error (deterministic) is recorded as skipped so the operator sees it.
+ * One school's month: read, build, record, snapshot.
+ *
+ * - `read-failed`: nothing was written; try again later (next run, or a queue retry).
+ * - `recorded`: the month is recorded (this run or an earlier one); `pending` e-mails wait.
+ * - `enqueue-failed`: the record call failed; the next run retries (the record is idempotent).
+ * A build error is deterministic, so it is recorded as skipped for the operator to see.
+ */
+export type SchoolDigestResult =
+  | { status: 'read-failed' | 'enqueue-failed'; pending: 0 }
+  | { status: 'recorded'; pending: number };
+
+export async function enqueueSchoolDigest(school: DueSchool, deps: Omit<DigestDeps, 'due'>): Promise<SchoolDigestResult> {
+  let input: DigestInput;
+  try {
+    const [records, previous] = await Promise.all([
+      deps.input(school.school_id, school.year), deps.previous(school.school_id, school.year),
+    ]);
+    input = { ...records, previous };
+  } catch (e) {
+    deps.log?.('digest input failed', { school: school.school_id, error: String(e) });
+    return { status: 'read-failed', pending: 0 };
+  }
+  let built: DigestBuild;
+  try {
+    built = buildDigest(school, input);
+  } catch (e) {
+    deps.log?.('digest build failed', { school: school.school_id, error: String(e) });
+    built = {
+      payload: { school_name: school.school_name, year: school.year, month: school.month, pro: school.pro, confirmed: false,
+        graded: 0, grades: {}, near: 0, to_b: 0, counts: { aktif: 0, penilaian: 0, kehadiran: 0, penglibatan: 0, ekstra: 0 },
+        top: [], advisors: 0 },
+      skip: `Ralat menjana laporan: ${e instanceof Error ? e.message : String(e)}`.slice(0, 400),
+      advisors: [],
+      snapshot: { grades: {}, near: [] },
+    };
+  }
+  let r: { recorded: boolean; pending: number };
+  try {
+    r = await deps.enqueue(school.school_id, school.month, built.payload, built.skip, built.advisors);
+  } catch (e) {
+    deps.log?.('digest enqueue failed', { school: school.school_id, error: String(e) });
+    return { status: 'enqueue-failed', pending: 0 };
+  }
+  // A missing snapshot only means next month compares against an older one.
+  if (r.recorded && Object.keys(built.snapshot.grades).length) {
+    await deps.snapshot(school.school_id, school.month, school.year, built.snapshot)
+      .catch((e) => deps.log?.('digest snapshot failed', { school: school.school_id, error: String(e) }));
+  }
+  return { status: 'recorded', pending: r.pending };
+}
+
+/**
+ * Enqueues this month's digests (PK + advisors) for every school owed one, one after
+ * another; returns how many e-mails are now waiting to be sent. One school's failure
+ * never blocks the others. (The Cloudflare Worker sends each school to a queue instead.)
  */
 export async function enqueueDigests(deps: DigestDeps): Promise<number> {
   let enqueued = 0;
-  for (const school of await deps.due()) {
-    let input: DigestInput;
-    try {
-      const [records, previous] = await Promise.all([
-        deps.input(school.school_id, school.year), deps.previous(school.school_id, school.year),
-      ]);
-      input = { ...records, previous };
-    } catch (e) {
-      deps.log?.('digest input failed', { school: school.school_id, error: String(e) });
-      continue;
-    }
-    let built: DigestBuild;
-    try {
-      built = buildDigest(school, input);
-    } catch (e) {
-      deps.log?.('digest build failed', { school: school.school_id, error: String(e) });
-      built = {
-        payload: { school_name: school.school_name, year: school.year, month: school.month, pro: school.pro, confirmed: false,
-          graded: 0, grades: {}, near: 0, to_b: 0, counts: { aktif: 0, penilaian: 0, kehadiran: 0, penglibatan: 0, ekstra: 0 },
-          top: [], advisors: 0 },
-        skip: `Ralat menjana laporan: ${e instanceof Error ? e.message : String(e)}`.slice(0, 400),
-        advisors: [],
-        snapshot: { grades: {}, near: [] },
-      };
-    }
-    let recorded = false;
-    try {
-      const r = await deps.enqueue(school.school_id, school.month, built.payload, built.skip, built.advisors);
-      enqueued += r.pending;
-      recorded = r.recorded;
-    } catch (e) {
-      deps.log?.('digest enqueue failed', { school: school.school_id, error: String(e) });
-    }
-    // A missing snapshot only means next month compares against an older one.
-    if (recorded && Object.keys(built.snapshot.grades).length) {
-      await deps.snapshot(school.school_id, school.month, school.year, built.snapshot)
-        .catch((e) => deps.log?.('digest snapshot failed', { school: school.school_id, error: String(e) }));
-    }
-  }
+  for (const school of await deps.due()) enqueued += (await enqueueSchoolDigest(school, deps)).pending;
   return enqueued;
 }

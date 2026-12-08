@@ -95,7 +95,7 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 |--------|--------|
 | `npm run dev` | Pelayan pembangunan |
 | `npm run build` | Semakan jenis + build produksi |
-| `npm run typecheck` | Semakan jenis TypeScript |
+| `npm run typecheck` | Semakan jenis TypeScript (aplikasi dan Worker `kokohub-notify`) |
 | `npm test` | Ujian unit domain (Vitest) |
 | `npm run test:db` | Ujian RLS/RPC/pengebilan/laporan tahunan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
 | `npm run bench:db` | Ujian beban: 100 sekolah × 1,000 murid (4.8 juta rekod kehadiran, ~1 GB). Gagal jika mana-mana pertanyaan satu sekolah melebihi 500 ms. Jalankan selepas mengubah polisi RLS, view atau indeks. |
@@ -115,6 +115,8 @@ supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
   bench/       ujian beban 100 sekolah (npm run bench:db)
+workers/
+  notify/      Cloudflare Worker: peringatan, laporan PAJSK bulanan, outbox e-mel (docs/WORKERS.md)
   tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29) + PAJSK (33) + PAJSK KPM/Pro (30)
 ```
 

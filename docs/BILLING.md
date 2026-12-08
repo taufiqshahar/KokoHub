@@ -168,7 +168,7 @@ Kandungan e-mel direka untuk menukarkan peringatan kepada bayaran:
    - Cipta API key dengan kebenaran *Sending access* sahaja.
    - Pembekal lain (Postmark, SES) boleh digunakan dengan menukar satu fungsi, `sendViaResend`.
 
-2. **Deploy dan secrets:**
+2. **Deploy dan secrets.** Disyorkan: jalankan kerja ini di Cloudflare Worker `kokohub-notify` ([WORKERS.md](WORKERS.md)). Worker tiada URL awam, tiada had CPU 2 s, dan setiap sekolah dicuba semula secara berasingan. Jika anda guna Worker, langkau langkah 2 dan 3 di bawah. Untuk Edge Function:
    ```bash
    supabase functions deploy billing-notify --no-verify-jwt
    supabase secrets set \

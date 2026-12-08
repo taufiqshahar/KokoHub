@@ -1,0 +1,24 @@
+// kokohub-notify — see docs/WORKERS.md for setup.
+// Settings (DB_REST_URL, APP_URL, EMAIL_FROM, EMAIL_REPLY_TO) and secrets
+// (DB_SERVICE_KEY, RESEND_API_KEY) are set in the dashboard or with
+// `npx wrangler secret put`, never in this file.
+{
+  "name": "kokohub-notify",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Started only by the Cron Trigger and the queue: no public URL.
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "queues": {
+    "producers": [{ "binding": "DIGESTS", "queue": "kokohub-digests" }],
+    "consumers": [{
+      "queue": "kokohub-digests",
+      "max_batch_size": 5,
+      "max_batch_timeout": 5,
+      "max_retries": 5,
+      "dead_letter_queue": "kokohub-digests-dlq"
+    }]
+  },
+  "observability": { "enabled": true }
+}
