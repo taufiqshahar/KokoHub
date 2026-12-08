@@ -38,9 +38,29 @@ Sumber: *Garis Panduan Pentaksiran Aktiviti Jasmani, Sukan dan Kokurikulum Sekol
 - **"Hadir dengan kebenaran"** (menyertai aktiviti lain yang diluluskan sekolah): belum ada status kehadiran khas. Buat masa ini, guru menanda murid itu sebagai hadir.
 - **Sukan individu sahaja untuk tempat ke-4/ke-5**: dipaparkan sebagai panduan, tetapi tidak dikuatkuasakan.
 
-## Hubungan dengan sistem PAJSK KPM
+## Hubungan dengan sistem PAJSK KPM (SPPB)
 
-Rekod rasmi PAJSK tetap dibuat dalam sistem dalam talian KPM. Slip KokoHub ialah **rumusan sekolah** (bukti dan semakan sebelum markah dimasukkan ke sistem KPM). Fail CSV menyenaraikan setiap elemen bagi setiap komponen supaya memasukkan markah lebih cepat.
+Rekod rasmi PAJSK dibuat dalam **SPPB (Sistem Pengurusan Pentaksiran Bersepadu), Modul PAJSK**, melalui log masuk idMe. Guru penasihat dan guru kelas mengisi skor mengikut peranan masing-masing. Slip KokoHub ialah **rumusan sekolah**: bukti dan semakan sebelum markah dimasukkan ke SPPB.
+
+Pada 16 Mei 2026, KPM memansuhkan perekodan kokurikulum secara manual. Sekolah diberi autonomi untuk mengurus perekodan mengikut kesesuaian sebelum merekod dalam sistem PAJSK, dan KPM mengarahkan supaya PAJSK disepadukan dengan APDM. Laporan berita tidak menyatakan jadual pelaksanaannya.
+
+### Eksport SPPB
+
+SPPB tidak menyediakan import pukal; guru mengisi borang setiap murid secara manual. Borang itu mempunyai satu tab bagi setiap jenis aktiviti (**Kelab dan Persatuan, Badan Beruniform, Sukan dan Permainan, Ekstra Kurikulum**). Setiap tab mengandungi medan Jawatan, Pelibatan, Komitmen, Khidmat sumbangan, Kehadiran dan Pencapaian.
+
+Fail yang dijana oleh butang **Eksport SPPB** (`src/domain/sppb.ts`):
+
+- Satu baris bagi setiap murid × tab, disusun ikut kelas, nama, kemudian susunan tab SPPB.
+- Setiap baris membawa **pilihan yang perlu dibuat dalam SPPB** (jawatan, peringkat dan jenis I/II/III pelibatan, tempat × peringkat pencapaian, bilangan kehadiran) di sebelah markah KokoHub. Guru boleh menaipnya, kemudian menyemak jumlah yang dikira SPPB.
+- No. KP ditulis `######-##-####` supaya Excel menyimpannya sebagai teks. Lajur ini hanya diisi untuk pentadbir dan PK.
+- Komitmen dan sumbangan yang belum dinilai dibiarkan kosong (bukan 0). Lajur **Semakan** menyatakan "Sedia" atau perkara yang perlu disemak, contohnya perjumpaan kurang daripada 12.
+- Ditapis ikut kelas (tab Markah murid) atau ikut unit (tab Penilaian unit, untuk guru penasihat).
+
+Susunan medan diambil daripada panduan guru yang diterbitkan pihak ketiga, kerana manual pengguna SPPB tidak dapat diakses secara awam. Sahkan susunannya dengan skrin SPPB sebenar sebelum dijadikan bahan jualan.
+
+### Implikasi markah (penting untuk demo dan jualan)
+
+Ikut jadual KPM, ahli biasa yang hadir penuh, tanpa penglibatan di luar sekolah dan tanpa ekstra kurikulum, hanya mencapai sekitar **58/100 (gred C)**: jawatan 4, komitmen 10, sumbangan 10 dan kehadiran 40, iaitu 64 daripada 110. Gred B memerlukan sekurang-kurangnya satu penglibatan peringkat zon atau lebih tinggi, jawatan, atau ekstra kurikulum. Data demo mencerminkan hal ini: kebanyakan murid mendapat C, kira-kira seperlima B, dan gred D datang daripada penilaian yang belum lengkap.
 
 ## Pelan
 

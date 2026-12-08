@@ -8,6 +8,7 @@ import {
   PAJSK_EXTRA_ELEMENTS, PAJSK_EXTRA_LABEL, SUMBANGAN_OPTIONS, cloneRubric, componentMax, gradeDistribution, isOfficeHolder,
   positionMarks, round2, validateRubric, type PajskComponent, type PajskExtraElement, type PajskResult, type PajskRubric,
 } from '../domain/pajsk';
+import { buildSppbRows, SPPB_HEADER } from '../domain/sppb';
 import { downloadCsv } from '../lib/csv';
 import { usePajsk } from '../lib/usePajsk';
 import { Badge, Button, Card, Empty, Input, LinkButton, PageHeader, Segmented, Select, Spinner, Tabs, errMsg, useToast } from '../ui/kit';
@@ -18,6 +19,19 @@ type Pajsk = ReturnType<typeof usePajsk>;
 
 const GRADE_COLOR: Record<string, string> = { A: '#047857', B: '#0f766e', C: '#b45309', D: '#c2410c', E: '#b91c1c', TL: '#64748b' };
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+const slug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Downloads the SPPB keying sheet: one row per student × SPPB tab, in SPPB's field order. */
+function exportSppb(pajsk: Pajsk, data: NonNullable<ReturnType<typeof useSchool>['data']>, year: number,
+  filter: { className?: string; unitId?: string; tag?: string }) {
+  const rows = buildSppbRows({
+    rubric: pajsk.rubric!.rubric, results: pajsk.results!, students: data.students, units: data.units,
+    extras: pajsk.extras ?? [], className: filter.className || undefined, unitId: filter.unitId,
+  });
+  downloadCsv(`sppb-pajsk-${year}${filter.tag ? `-${slug(filter.tag)}` : ''}.csv`, [...SPPB_HEADER], rows);
+}
+
+const SPPB_HINT = 'Untuk diisi ke SPPB Modul PAJSK: satu baris bagi setiap murid dan tab SPPB, ikut susunan medan dalam borang SPPB.';
 
 /** PAJSK co-curricular scores: per-student results, advisor assessment and the school's rubric. */
 export function Pajsk({ initialTab }: { initialTab?: string }) {
@@ -142,7 +156,9 @@ function StudentResults({ pajsk }: { pajsk: Pajsk }) {
 
       <Card title="Markah murid" icon="users" pad={false}
         actions={<div className="row">
-          <Button variant="secondary" icon="file" onClick={exportCsv} disabled={!rows.length}>Eksport CSV</Button>
+          <Button variant="secondary" icon="file" onClick={exportCsv} disabled={!rows.length} title="Rumusan markah setiap murid (satu baris seorang)">Eksport rumusan</Button>
+          <Button variant="secondary" icon="file" disabled={!rows.length} title={SPPB_HINT}
+            onClick={() => exportSppb(pajsk, data!, year, { className: klass, tag: klass })}>Eksport SPPB</Button>
           <LinkButton href={`#/pajsk/cetak?kelas=${encodeURIComponent(klass)}`} variant="primary" icon="printer">
             {klass ? `Cetak slip ${klass}` : 'Cetak semua slip'}
           </LinkButton>
@@ -282,6 +298,8 @@ function UnitAssessment({ pajsk }: { pajsk: Pajsk }) {
         <Select value={unitId} onChange={(e) => setUnitId(e.target.value)} aria-label="Pilih unit">
           {units.map((u) => <option key={u.id} value={u.id}>{u.component} · {u.name}</option>)}
         </Select>
+        <Button variant="secondary" icon="file" disabled={!members.length || dirty.length > 0} title={dirty.length ? 'Simpan penilaian dahulu' : SPPB_HINT}
+          onClick={() => exportSppb(pajsk, data!, year, { unitId, tag: unit?.name })}>Eksport SPPB</Button>
         {editable && <Button icon="check" loading={busy} disabled={!dirty.length} onClick={() => void save()}>Simpan{dirty.length ? ` (${dirty.length})` : ''}</Button>}
       </div>}>
       <div style={{ padding: '10px 12px 0' }}>

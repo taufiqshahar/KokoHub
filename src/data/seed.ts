@@ -1,6 +1,6 @@
 // Deterministic, fictional demo dataset. All names and the school are invented.
 import type {
-  Component, Meeting, Membership, Program, School, Student, Teacher, Unit, UnitAdvisor,
+  Component, Meeting, Membership, Placement, Program, School, Student, Teacher, Unit, UnitAdvisor,
 } from '../domain/types';
 import { positionRank } from '../domain/constants';
 import type { BillingPlan, Invoice, PlatformNotification, PlatformSettings } from '../domain/billing';
@@ -8,7 +8,7 @@ import type { UnitReview } from '../domain/annual';
 import type { Certificate } from '../domain/certificates';
 import type { PajskAssessment, PajskComponent, PajskExtra, PajskRubricRow } from '../domain/pajsk';
 
-export const DEMO_DB_VERSION = 3;
+export const DEMO_DB_VERSION = 4;
 
 /** Same catalogue as the billing migration seed. */
 export const DEMO_PLANS: BillingPlan[] = [
@@ -191,11 +191,16 @@ export function buildDemoDB(year = 2026): DemoDB {
     });
   }
 
-  // Meetings: Sep–Nov; most units report, some lag behind (realistic compliance view).
+  // Meetings: fortnightly Wednesdays Jan–Oct, skipping school breaks. KPM gives full
+  // kehadiran marks at the 12th attendance, so most units hold 13–16 meetings; a few
+  // lag (9) and two have not reported at all, so the compliance view stays meaningful.
   const meetings: Meeting[] = [];
-  const dates = ['2026-09-16', '2026-09-30', '2026-10-14', '2026-10-28', '2026-11-11'];
+  const dates = [
+    '2026-01-21', '2026-02-04', '2026-02-25', '2026-03-11', '2026-04-08', '2026-04-22', '2026-05-06', '2026-05-20',
+    '2026-06-17', '2026-07-01', '2026-07-15', '2026-07-29', '2026-08-12', '2026-08-26', '2026-09-09', '2026-09-23',
+  ];
   units.forEach((u, ui) => {
-    const howMany = u.component === 'RS' ? (ui % 2) : ui % 5 === 4 ? 0 : 2 + (ui % 4);
+    const howMany = u.component === 'RS' ? (ui % 2 ? 4 : 2) : ui % 9 === 4 ? 0 : ui % 7 === 3 ? 9 : 13 + (ui % 4);
     const members = memberships.filter((m) => m.unitId === u.id).map((m) => m.studentId);
     const adv = advisors.find((a) => a.unitId === u.id)!;
     const advisor = teachers.find((t) => t.id === adv.teacherId)!;
@@ -213,7 +218,9 @@ export function buildDemoDB(year = 2026): DemoDB {
         reflection: 'Ahli memberikan kerjasama yang baik dan objektif perjumpaan tercapai. Latihan susulan akan diadakan pada perjumpaan akan datang.',
         preparedByName: advisor.name, preparedByTitle: `GURU PENASIHAT ${u.name}`,
         verifiedByName: teachers[0]!.name, verifiedByTitle: 'PENOLONG KANAN KOKURIKULUM',
-        photos: [demoPhoto(`${tpl.obj} — ${u.name}`, (ui * 37) % 360), demoPhoto(`Aktiviti berkumpulan — ${u.name}`, (ui * 37 + 60) % 360)],
+        // Two photos on the latest reports, one on older ones: keeps the demo well inside localStorage limits.
+        photos: [demoPhoto(`${tpl.obj} — ${u.name}`, (ui * 37) % 360),
+          ...(n > howMany - 3 ? [demoPhoto(`Aktiviti berkumpulan — ${u.name}`, (ui * 37 + 60) % 360)] : [])],
         status: n === howMany && ui % 3 === 0 ? 'dihantar' : 'disahkan',
         teacherIds: [advisor.id],
         // a couple of habitual absentees make the "perlu perhatian" list meaningful
@@ -257,25 +264,112 @@ export function buildDemoDB(year = 2026): DemoDB {
     },
   ];
 
+  // More OPRs across levels, so penglibatan and pencapaian vary the way they do in a real school.
+  const membersOf = (name: string) => memberships.filter((m) => m.unitId === unitBy(name).id).map((m) => m.studentId);
+  const opr = (o: {
+    name: string; level: Program['level']; type: Program['type']; component: PajskComponent; unit: string; date: string;
+    venue: string; organizer: string; summary: string; advisor: number; take: number; jenisII?: number; jenisIII?: number;
+    achievements?: Array<{ placement: Placement; kind: 'individu' | 'berkumpulan'; event: string; from: number; count: number }>;
+  }): Program => {
+    const all = membersOf(o.unit);
+    const taken = all.slice(0, o.take);
+    const involvement: Record<string, 1 | 2 | 3> = {};
+    taken.slice(o.take - (o.jenisII ?? 0) - (o.jenisIII ?? 0), o.take - (o.jenisIII ?? 0)).forEach((s) => { involvement[s] = 2; });
+    taken.slice(o.take - (o.jenisIII ?? 0)).forEach((s) => { involvement[s] = 3; });
+    return {
+      id: id('p'), year, type: o.type, name: o.name, level: o.level, startDate: o.date, venue: o.venue, organizer: o.organizer,
+      component: o.component, unitId: unitBy(o.unit).id, summary: o.summary,
+      preparedByName: teachers[o.advisor]!.name, preparedByTitle: `GURU PENASIHAT ${o.unit}`,
+      photos: [demoPhoto(o.name.replace(/ 2026$/, ''), (o.advisor * 53) % 360)],
+      participantIds: taken, teacherIds: [teachers[o.advisor]!.id],
+      ...(Object.keys(involvement).length ? { involvement } : {}),
+      achievements: (o.achievements ?? []).map((a) => ({
+        placement: a.placement, kind: a.kind, category: 'TERBUKA', event: a.event, studentIds: taken.slice(a.from, a.from + a.count),
+      })),
+      createdAt: `${o.date}T09:00:00.000Z`,
+    };
+  };
+  programs.push(
+    opr({
+      name: 'PERKHEMAHAN PERDANA PENGAKAP PERINGKAT DAERAH 2026', level: 'daerah', type: 'program', component: 'PBB', unit: 'PENGAKAP',
+      date: '2026-04-17', venue: 'TAPAK PERKHEMAHAN BUKIT KLUANG', organizer: 'PERSEKUTUAN PENGAKAP DAERAH', advisor: 1,
+      summary: 'Ahli menyertai perkhemahan tiga hari dua malam dan pertandingan kawad kaki. Dua ahli bertugas sebagai AJK logistik.',
+      take: 14, jenisII: 2,
+      achievements: [{ placement: 'ketiga', kind: 'berkumpulan', event: 'KAWAD KAKI', from: 0, count: 10 }],
+    }),
+    opr({
+      name: 'PERTANDINGAN ROBOTIK PERINGKAT ZON 2026', level: 'zon', type: 'pertandingan', component: 'KP', unit: 'KELAB ROBOTIK',
+      date: '2026-05-09', venue: 'SMK SERI BUDIMAN', organizer: 'UNIT SAINS PPD', advisor: 3,
+      summary: 'Pasukan robotik sekolah merangkul johan kategori robot pengikut garisan. Dua ahli bertugas sebagai juruteknik pasukan.',
+      take: 6, jenisII: 2,
+      achievements: [{ placement: 'johan', kind: 'berkumpulan', event: 'ROBOT PENGIKUT GARISAN', from: 0, count: 4 }],
+    }),
+    opr({
+      name: 'PERTANDINGAN PIDATO BAHASA INGGERIS PERINGKAT NEGERI 2026', level: 'negeri', type: 'pertandingan', component: 'KP',
+      unit: 'PERSATUAN BAHASA INGGERIS', date: '2026-07-22', venue: 'DEWAN JABATAN PENDIDIKAN NEGERI', organizer: 'JABATAN PENDIDIKAN NEGERI',
+      advisor: 9, summary: 'Wakil sekolah mara ke peringkat negeri selepas menjuarai peringkat daerah dan meraih naib johan.',
+      take: 2, achievements: [{ placement: 'naib_johan', kind: 'individu', event: 'PIDATO', from: 0, count: 1 }],
+    }),
+    opr({
+      name: 'KEJOHANAN OLAHRAGA MSS DAERAH 2026', level: 'daerah', type: 'kejohanan', component: 'SP', unit: 'OLAHRAGA',
+      date: '2026-03-28', venue: 'STADIUM NEGERI', organizer: 'MAJLIS SUKAN SEKOLAH DAERAH', advisor: 5,
+      summary: 'Kontinjen olahraga membawa pulang satu emas, dua gangsa dan satu tempat kelima. Tiga ahli bertugas sebagai penyokong pasukan.',
+      take: 14, jenisIII: 3,
+      achievements: [
+        { placement: 'johan', kind: 'individu', event: '400M', from: 0, count: 1 },
+        { placement: 'ketiga', kind: 'individu', event: 'LOMPAT JAUH', from: 1, count: 2 },
+        { placement: 'kelima', kind: 'individu', event: '1500M', from: 3, count: 1 },
+      ],
+    }),
+    opr({
+      name: 'KEJOHANAN BOLA SEPAK MSS ZON 2026', level: 'zon', type: 'kejohanan', component: 'SP', unit: 'BOLA SEPAK',
+      date: '2026-04-25', venue: 'PADANG MAJLIS PERBANDARAN', organizer: 'MAJLIS SUKAN SEKOLAH ZON', advisor: 11,
+      summary: 'Pasukan bola sepak bawah 15 tahun mara ke final dan meraih naib johan zon.',
+      take: 16, achievements: [{ placement: 'naib_johan', kind: 'berkumpulan', event: 'BOLA SEPAK B15', from: 0, count: 14 }],
+    }),
+    opr({
+      name: 'PERTANDINGAN KAWAD KAKI KADET POLIS PERINGKAT DAERAH 2026', level: 'daerah', type: 'pertandingan', component: 'PBB',
+      unit: 'KADET POLIS', date: '2026-06-27', venue: 'IBU PEJABAT POLIS DAERAH', organizer: 'POLIS DIRAJA MALAYSIA DAERAH', advisor: 7,
+      summary: 'Platun kawad sekolah menjuarai pertandingan kawad kaki peringkat daerah.',
+      take: 14, jenisII: 2, achievements: [{ placement: 'johan', kind: 'berkumpulan', event: 'KAWAD KAKI', from: 0, count: 12 }],
+    }),
+    opr({
+      name: 'DEKLAMASI SAJAK PERINGKAT ZON 2026', level: 'zon', type: 'pertandingan', component: 'KP', unit: 'PERSATUAN BAHASA MELAYU',
+      date: '2026-03-14', venue: 'SMK SERI BUDIMAN', organizer: 'PANITIA BAHASA MELAYU ZON', advisor: 2,
+      summary: 'Tiga wakil sekolah bertanding; seorang meraih tempat ketiga.',
+      take: 3, achievements: [{ placement: 'ketiga', kind: 'individu', event: 'DEKLAMASI SAJAK', from: 0, count: 1 }],
+    }),
+    opr({
+      name: 'HARI KOKURIKULUM SEKOLAH 2026', level: 'sekolah', type: 'program', component: 'KP', unit: 'KELAB KEBUDAYAAN',
+      date: '2026-08-08', venue: 'DEWAN SEKOLAH', organizer: 'UNIT KOKURIKULUM SEKOLAH', advisor: 8,
+      summary: 'Persembahan tarian dan pameran kebudayaan sempena Hari Kokurikulum. Program peringkat sekolah: tiada markah penglibatan PAJSK.',
+      take: 16,
+    }),
+  );
+
   // Most advisors have assessed komitmen/sumbangan; the rest show up as gaps in PAJSK.
   const pajskAssessments: PajskAssessment[] = memberships
     .filter((m) => m.component !== 'RS' && rand() < 0.75)
     .map((m) => ({
       studentId: m.studentId, year, component: m.component as PajskComponent,
-      komitmen: 4 + Math.floor(rand() * 7), sumbangan: [5, 8, 10][Math.floor(rand() * 3)]!, aktif: m.positionRank === 99 && rand() < 0.6, note: '',
+      komitmen: 5 + Math.floor(rand() * 6), sumbangan: [5, 8, 10, 10][Math.floor(rand() * 4)]!, aktif: m.positionRank === 99 && rand() < 0.6, note: '',
     }));
 
-  // Ekstra kurikulum: a few prefects, librarians and NILAM readers.
+  // Ekstra kurikulum: one head prefect, then a few prefects, librarians and NILAM readers.
   const extraKinds: Array<[PajskExtra['element'], number, string]> = [
-    ['perkhidmatan', 7, 'Pengawas sekolah'], ['perkhidmatan', 6, 'Pengawas pusat sumber'], ['nilam', 5, 'NILAM 3 bintang peringkat sekolah'],
-    ['khidmat_masyarakat', 3, 'Gotong-royong kampung, 3 aktiviti'],
+    ['perkhidmatan', 7, 'Pengawas sekolah'], ['perkhidmatan', 6, 'Pengawas pusat sumber'],
+    ['nilam', 5, 'NILAM 3 bintang peringkat sekolah'], ['khidmat_masyarakat', 3, 'Gotong-royong kampung, 3 aktiviti'],
   ];
-  const pajskExtras: PajskExtra[] = students
-    .filter(() => rand() < 0.2)
-    .map((st) => {
-      const [element, marks, note] = extraKinds[Math.floor(rand() * extraKinds.length)]!;
-      return { studentId: st.id, year, element, marks, note };
-    });
+  const headPrefect = students.find((st) => st.grade === 5 && st.status === 'aktif')!;
+  const pajskExtras: PajskExtra[] = [
+    { studentId: headPrefect.id, year, element: 'perkhidmatan', marks: 10, note: 'Ketua Pengawas' },
+    ...students
+      .filter((st) => st.id !== headPrefect.id && rand() < 0.25)
+      .map((st) => {
+        const [element, marks, note] = extraKinds[Math.floor(rand() * extraKinds.length)]!;
+        return { studentId: st.id, year, element, marks, note };
+      }),
+  ];
 
   return {
     version: DEMO_DB_VERSION, school,
