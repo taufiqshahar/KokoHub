@@ -54,6 +54,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261213000000_pajsk_digest_progress.sql
    supabase/migrations/20261214000000_pajsk_progress_report.sql
    supabase/migrations/20261215000000_pajsk_snapshot_always.sql
+   supabase/migrations/20261216000000_rls_performance.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:
@@ -97,6 +98,7 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 | `npm run typecheck` | Semakan jenis TypeScript |
 | `npm test` | Ujian unit domain (Vitest) |
 | `npm run test:db` | Ujian RLS/RPC/pengebilan/laporan tahunan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
+| `npm run bench:db` | Ujian beban: 100 sekolah × 1,000 murid (4.8 juta rekod kehadiran, ~1 GB). Gagal jika mana-mana pertanyaan satu sekolah melebihi 500 ms. Jalankan selepas mengubah polisi RLS, view atau indeks. |
 | `npm run test:functions` | Ujian Edge Functions pembayaran & e-mel (Deno, dimuat turun automatik melalui `npx`) |
 
 ## Struktur
@@ -112,8 +114,25 @@ src/
 supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
+  bench/       ujian beban 100 sekolah (npm run bench:db)
   tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29) + PAJSK (33) + PAJSK KPM/Pro (30)
 ```
+
+## Prestasi pada skala
+
+Diukur dengan `npm run bench:db` (100 sekolah × 1,000 murid, sebagai pengguna terikat RLS):
+
+| Pertanyaan satu sekolah | Sebelum `rls_performance` | Selepas |
+|---|---|---|
+| Ringkasan kehadiran | 11–16 s | ~30 ms |
+| Senarai perjumpaan | 10–15 s | ~20 ms |
+| Keahlian, murid, unit, penasihat | 35–180 ms | < 2 ms |
+
+Peraturan untuk polisi baharu (dikuatkuasakan oleh `supabase/tests/67_rls_performance_test.sql`):
+
+- **Jangan guna `for all`.** Ia turut terpakai pada SELECT dan digabung dengan OR, jadi semakan tulis berjalan untuk setiap baris yang dibaca. Tulis polisi `insert`, `update` dan `delete` secara berasingan.
+- **Polisi SELECT guna set, bukan fungsi setiap baris:** `school_id in (select app.my_school_ids())` (staf: `app.my_staff_school_ids()`). Fungsi tanpa argumen dibalut `(select ...)`.
+- **Setiap jadual dengan `school_id` perlu indeks yang bermula dengan `school_id`.**
 
 ## Nota keselamatan
 
