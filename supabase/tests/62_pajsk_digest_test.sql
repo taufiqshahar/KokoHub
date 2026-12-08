@@ -115,23 +115,24 @@ select t_assert((select jsonb_array_length(:'inp'::jsonb -> 'memberships') = 4 a
                    and jsonb_array_length(:'inp'::jsonb -> 'rubrics') = 1), 'memberships, extras and earlier rubrics included');
 select t_assert((select pajsk_digest_input(:'sn', 2027::smallint) = jsonb_build_object(
                    'rubrics', '[]'::jsonb, 'students', '[]'::jsonb, 'units', '[]'::jsonb, 'memberships', '[]'::jsonb,
-                   'attendance', '[]'::jsonb, 'programs', '[]'::jsonb, 'assessments', '[]'::jsonb, 'extras', '[]'::jsonb)),
+                   'attendance', '[]'::jsonb, 'programs', '[]'::jsonb, 'assessments', '[]'::jsonb, 'extras', '[]'::jsonb,
+                   'advisors', '[]'::jsonb)),
   'empty school: every list present and empty');
 
 -- 5. Enqueue -------------------------------------------------------------------------
 select t_expect_fail(format('select pajsk_digest_enqueue(%L, %L, %L)', :'sm', '2027-13', '{}'), 'bad month rejected');
 select t_expect_fail(format('select pajsk_digest_enqueue(%L, %L, %L)', :'sm', '2027-03', '[]'), 'payload must be an object');
-select t_assert(pajsk_digest_enqueue(:'sm', '2027-03', '{"near":2}'), 'March digest enqueued');
-select t_assert(not pajsk_digest_enqueue(:'sm', '2027-03', '{"near":9}'), 'second enqueue for the month is a no-op');
+select t_assert((pajsk_digest_enqueue(:'sm', '2027-03', '{"near":2}') ->> 'recorded')::boolean, 'March digest enqueued');
+select t_assert(not (pajsk_digest_enqueue(:'sm', '2027-03', '{"near":9}') ->> 'recorded')::boolean, 'second enqueue for the month is a no-op');
 select t_assert((select status = 'pending' and payload = '{"near":2}' and recipients = array['mona@sekolah-m.edu.my', 'pk@sekolah-m.edu.my']
                  from billing_notifications where dedupe_key = 'pajsk_digest:' || :'sm' || ':2027-03'), 'pending row, first payload kept');
 select t_assert(not pg_temp.due('mar-day', :'sm'), 'not due again the same month');
 select t_assert(pg_temp.due('apr-day', :'sm'), 'due again next month');
-select t_assert(pajsk_digest_enqueue(:'sn', '2027-03', '{}', 'Tiada murid'), 'nothing to report: recorded');
+select t_assert((pajsk_digest_enqueue(:'sn', '2027-03', '{}', 'Tiada murid') ->> 'recorded')::boolean, 'nothing to report: recorded');
 select t_assert((select status = 'skipped' and last_error = 'Tiada murid' from billing_notifications
                  where dedupe_key = 'pajsk_digest:' || :'sn' || ':2027-03'), 'skipped with the reason, so the school is not recomputed');
 select t_assert(not pg_temp.due('mar-day', :'sn'), 'skipped month is not due again');
-select t_assert(pajsk_digest_enqueue(:'sn', '2027-04', '{"near":1}'), 'no contact e-mail: still recorded');
+select t_assert((pajsk_digest_enqueue(:'sn', '2027-04', '{"near":1}') ->> 'recorded')::boolean, 'no contact e-mail: still recorded');
 select t_assert((select status = 'skipped' and last_error like 'Tiada e-mel%' from billing_notifications
                  where dedupe_key = 'pajsk_digest:' || :'sn' || ':2027-04'), 'no contact e-mail: skipped, visible to the operator');
 

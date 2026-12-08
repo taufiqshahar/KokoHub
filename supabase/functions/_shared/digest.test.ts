@@ -6,7 +6,7 @@ import { monthMs, renderNotification, type NotificationRow } from './emails.ts';
 const APP = 'https://app.kokohub.my';
 
 function school(over: Partial<DueSchool> = {}): DueSchool {
-  return { school_id: 'sch-1', school_name: 'SMK UJI', year: 2027, month: '2027-03', pro: true, recipients: ['pk@uji.edu.my'], ...over };
+  return { school_id: 'sch-1', school_name: 'SMK UJI', year: 2027, month: '2027-03', pro: true, advisors: true, recipients: ['pk@uji.edu.my'], ...over };
 }
 
 /** Six students in Bola Jaring (SP) and Robotik (KP); attendance falls from s0 to s5. */
@@ -74,6 +74,36 @@ Deno.test('digest: reasons not to send', () => {
   assert.equal(r.skip, 'Tiada murid yang boleh naik gred dengan satu tindakan');
 });
 
+// ---- advisors -----------------------------------------------------------------------
+const ADVISORS = [
+  { teacherId: 't-rb', name: 'CIKGU ROBOT', unitId: 'u-rb' },
+  { teacherId: 't-bj', name: 'CIKGU JARING', unitId: 'u-bj' },
+  { teacherId: 't-two', name: 'CIKGU DUA', unitId: 'u-bj' },
+  { teacherId: 't-two', name: 'CIKGU DUA', unitId: 'u-rb' },
+];
+
+Deno.test('advisors: each gets only their units\' students and actions that are theirs', () => {
+  const b = buildDigest(school(), input({ advisors: ADVISORS }));
+  assert.equal(b.payload.advisors, 2, 'PK is told how many advisors were e-mailed');
+  assert.deepEqual(b.advisors.map((a) => a.teacherId), ['t-rb', 't-two'], 'Bola Jaring advisor: nothing to act on, no e-mail');
+  const rb = b.advisors[0]!.payload;
+  assert.equal(rb.teacher_name, 'CIKGU ROBOT');
+  assert.deepEqual(rb.units, ['ROBOTIK']);
+  assert.deepEqual(rb.rows.map((r) => [r.name, r.unit, r.action]), [
+    ['MURID 1', 'ROBOTIK', 'Sertai 1 program peringkat zon sebagai peserta (ROBOTIK)'],
+    ['MURID 4', 'ROBOTIK', 'Hadir 3 perjumpaan lagi (ROBOTIK)'],
+  ]);
+  assert.ok(b.advisors.every((a) => a.payload.rows.every((r) => !r.action.startsWith('Ekstra'))), 'ekstra kurikulum is the PK\'s, never an advisor action');
+  assert.deepEqual(b.advisors[1]!.payload.units, ['BOLA JARING', 'ROBOTIK'], 'one e-mail covers every unit the teacher advises');
+});
+
+Deno.test('advisors: none for a school without the advisor digest (Basic or switched off), none when skipped', () => {
+  assert.deepEqual(buildDigest(school({ advisors: false }), input({ advisors: ADVISORS })).advisors, []);
+  assert.equal(buildDigest(school({ advisors: false }), input({ advisors: ADVISORS })).payload.advisors, 0);
+  assert.deepEqual(buildDigest(school(), input({ students: [], advisors: ADVISORS })).advisors, []);
+  assert.deepEqual(buildDigest(school(), input()).advisors, [], 'older input without the advisors list');
+});
+
 // ---- orchestration -----------------------------------------------------------------
 Deno.test('enqueueDigests: one school failing never blocks the others', async () => {
   const calls: Array<[string, string, boolean, string | undefined]> = [];
@@ -87,11 +117,12 @@ Deno.test('enqueueDigests: one school failing never blocks the others', async ()
     },
     enqueue: async (id, month, payload: DigestPayload, skip) => {
       calls.push([id, month, payload.near > 0, skip]);
-      return id !== 'd';   // d: a concurrent run got there first
+      // d: a concurrent run got there first
+      return id === 'd' ? { recorded: false, pending: 0 } : { recorded: true, pending: skip ? 0 : 3 };
     },
     log: (m) => logs.push(m),
   });
-  assert.equal(n, 1, 'only a newly enqueued, sendable digest counts');
+  assert.equal(n, 3, 'counts the e-mails the database queued (PK + advisors)');
   assert.deepEqual(calls.map((c) => c[0]), ['a', 'c', 'd'], 'b (read error) is left for the next run');
   assert.ok(calls[1]?.[3]?.startsWith('Ralat menjana laporan'), 'build error recorded as skipped for the operator');
   assert.deepEqual(logs, ['digest input failed', 'digest build failed']);
@@ -124,6 +155,28 @@ Deno.test('digest e-mail (Basic): counts and an upgrade path, never names', () =
   assert.ok(r.text.includes('tersedia dalam Pelan Pro'), 'upsell copy');
   assert.ok(r.html.includes('https://app.kokohub.my/#/langganan') && r.html.includes('>Naik taraf ke Pelan Pro</a>'), 'upgrade CTA');
   assert.ok(!r.text.includes('belum disahkan'), 'no note once the rubric is confirmed');
+});
+
+Deno.test('advisor e-mail: greeting by name, own students, link to Penilaian unit, footer says why', () => {
+  const adv = buildDigest(school(), input({ advisors: ADVISORS })).advisors[0]!.payload;
+  const r = renderNotification({ id: 'n-a', school_id: 'sch-1', kind: 'pajsk_digest_advisor', invoice_id: null, recipients: ['robot@uji.edu.my'],
+    payload: adv as unknown as Record<string, unknown> }, APP);
+  assert.equal(r.subject, 'PAJSK Mac 2027: 2 murid unit anda boleh naik gred');
+  assert.ok(r.html.includes('>2 murid ROBOTIK boleh naik gred</h1>'), 'heading names the single unit');
+  assert.ok(r.text.startsWith('Salam sejahtera Cikgu CIKGU ROBOT,') && r.html.includes('Salam sejahtera Cikgu CIKGU ROBOT,'), 'greeting');
+  assert.ok(r.text.includes('2. MURID 4 | 5 BESTARI | 36.35 (D → C) | Hadir 3 perjumpaan lagi (ROBOTIK)'), 'table row');
+  assert.ok(r.html.includes('https://app.kokohub.my/#/pajsk?tab=unit') && r.html.includes('>Buka Penilaian unit</a>'), 'CTA');
+  assert.ok(r.text.includes('sebagai guru penasihat ROBOTIK di SMK UJI') && r.text.includes('Pentadbir sekolah boleh mematikan'), 'footer');
+  assert.ok(!r.text.includes('Senarai ini menunjukkan'), 'no "first N" note when the list is whole');
+  const many = renderNotification({ id: 'n-a', school_id: 'sch-1', kind: 'pajsk_digest_advisor', invoice_id: null, recipients: [],
+    payload: { ...adv, near: 55 } as unknown as Record<string, unknown> }, APP);
+  assert.ok(many.text.includes('Senarai ini menunjukkan 2 murid pertama'), 'truncation note');
+});
+
+Deno.test('PK e-mail mentions advisors who got their own list', () => {
+  const r = renderNotification(digestRow({ advisors: 3 }), APP);
+  assert.ok(r.text.includes('3 guru penasihat juga menerima senarai murid unit masing-masing'), 'advisor sentence');
+  assert.ok(!renderNotification(digestRow({ advisors: 0 }), APP).text.includes('guru penasihat juga'), 'absent when none');
 });
 
 Deno.test('digest e-mail escapes student data', () => {

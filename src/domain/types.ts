@@ -27,6 +27,8 @@ export interface School {
   cocoHeadName?: string;
   /** Monthly PAJSK digest e-mail to admin + PK (on unless switched off). */
   pajskDigest: boolean;
+  /** Pro: each guru penasihat gets their own units' list (on unless switched off). */
+  pajskDigestAdvisors: boolean;
   plan: 'trial' | 'basic' | 'pro' | 'ppd';
   planExpiresAt?: string;
 }

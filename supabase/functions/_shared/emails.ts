@@ -4,7 +4,7 @@
 // "no days lost" reassurance, and the LO path for schools that cannot pay online.
 
 export type NotificationKind =
-  | 'expiry_14' | 'expiry_7' | 'expiry_1' | 'expired' | 'lock_7' | 'locked' | 'payment_receipt' | 'pajsk_digest';
+  | 'expiry_14' | 'expiry_7' | 'expiry_1' | 'expired' | 'lock_7' | 'locked' | 'payment_receipt' | 'pajsk_digest' | 'pajsk_digest_advisor';
 
 export interface NotificationRow {
   id: string;
@@ -59,6 +59,8 @@ interface Draft {
   /** After the table, before the button. */
   after?: string[];
   footer?: string;
+  /** Defaults to "Salam sejahtera Tuan/Puan,". */
+  greeting?: string;
 }
 
 /** "2027-03" → "Mac 2027". */
@@ -75,6 +77,36 @@ const LEVER_LINE: Record<string, string> = {
   penglibatan: 'menyertai satu program peringkat zon atau daerah',
   ekstra: 'diberi markah ekstra kurikulum (contohnya NILAM atau khidmat masyarakat)',
 };
+
+function advisorDraft(n: NotificationRow, base: string, school: string): Draft {
+  const p = n.payload;
+  const near = num(p.near);
+  const month = monthMs(p.month);
+  const units = Array.isArray(p.units) ? p.units.map((u) => str(u)).filter(Boolean) : [];
+  const rows = Array.isArray(p.rows) ? (p.rows as Record<string, unknown>[]) : [];
+  const where = units.length ? units.join(', ') : 'unit anda';
+  const mark = (v: unknown) => num(v).toFixed(2).replace(/\.?0+$/, '');
+  return {
+    subject: `PAJSK ${month}: ${near} murid unit anda boleh naik gred`,
+    heading: `${near} murid ${units.length === 1 ? units[0] : 'unit anda'} boleh naik gred`,
+    greeting: `Salam sejahtera Cikgu ${str(p.teacher_name)},`.replace(/ ,$/, ','),
+    paragraphs: [
+      `Bulan ini, ${near} murid ${where} berada dalam lingkungan 5 markah daripada gred PAJSK seterusnya. Tindakan di sebelah setiap nama sudah mencukupi untuk murid itu naik satu gred.`,
+    ],
+    table: {
+      head: ['Murid', 'Kelas', 'Markah', 'Tindakan'],
+      rows: rows.map((t) => [str(t.name), str(t.class_name), `${mark(t.final)} (${str(t.grade)} → ${str(t.next)})`, str(t.action)]),
+    },
+    after: [
+      ...(near > rows.length ? [`Senarai ini menunjukkan ${rows.length} murid pertama. Senarai penuh ada di tab Peluang naik gred.`] : []),
+      'Tanda ahli aktif dan nilai komitmen + sumbangan di tab Penilaian unit. Kehadiran dikira daripada laporan perjumpaan, dan penglibatan daripada OPR program.',
+      ...(p.confirmed === false ? ['Nota: rubrik PAJSK tahun ini belum disahkan oleh PK, jadi markah ialah anggaran.'] : []),
+    ],
+    cta: { label: 'Buka Penilaian unit', url: `${base}/#/pajsk?tab=unit` },
+    tone: 'info',
+    footer: `Anda menerima e-mel ini sebagai guru penasihat ${where} di ${school} (KokoHub). Pentadbir sekolah boleh mematikan e-mel ini di halaman Tetapan.`,
+  };
+}
 
 function digestDraft(n: NotificationRow, base: string, school: string): Draft {
   const p = n.payload;
@@ -109,6 +141,7 @@ function digestDraft(n: NotificationRow, base: string, school: string): Draft {
       pro
         ? (near > top.length ? `Senarai penuh ${near} murid, mengikut kelas, ada di tab Peluang naik gred. Ia juga boleh dieksport ke CSV untuk guru penasihat.` : 'Senarai ini juga ada di tab Peluang naik gred, dan boleh dieksport ke CSV untuk guru penasihat.')
         : 'Nama murid dan tindakan khusus bagi setiap murid tersedia dalam Pelan Pro, di tab Peluang naik gred.',
+      ...(num(p.advisors) > 0 ? [`${num(p.advisors)} guru penasihat juga menerima senarai murid unit masing-masing bulan ini, supaya tindakan tidak perlu dipanjangkan secara manual.`] : []),
       ...(p.confirmed === false ? ['Nota: rubrik PAJSK tahun ini belum disahkan oleh sekolah, jadi markah ialah anggaran.'] : []),
       'Lebih awal tindakan diambil, lebih ramai murid sempat naik gred sebelum markah dimuktamadkan pada hujung tahun.',
     ],
@@ -141,6 +174,8 @@ function draft(n: NotificationRow, appUrl: string): Draft {
   switch (n.kind) {
     case 'pajsk_digest':
       return digestDraft(n, base, school);
+    case 'pajsk_digest_advisor':
+      return advisorDraft(n, base, school);
     case 'expiry_14':
     case 'expiry_7':
       return {
@@ -233,7 +268,7 @@ export function renderNotification(n: NotificationRow, appUrl: string): Rendered
   const after = d.after ?? [];
 
   const text = [
-    'Salam sejahtera Tuan/Puan,',
+    d.greeting ?? 'Salam sejahtera Tuan/Puan,',
     '',
     ...d.paragraphs.flatMap((x) => [x, '']),
     ...(bullets ? [...bullets.map((b) => `• ${b}`), ''] : []),
@@ -255,7 +290,7 @@ export function renderNotification(n: NotificationRow, appUrl: string): Rendered
 <tr><td style="height:4px;background:${TONE[d.tone]}"></td></tr>
 <tr><td style="padding:24px">
 <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">${escapeHtml(d.heading)}</h1>
-<p style="margin:0 0 12px;font-size:15px;line-height:1.55">Salam sejahtera Tuan/Puan,</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.55">${escapeHtml(d.greeting ?? 'Salam sejahtera Tuan/Puan,')}</p>
 ${d.paragraphs.map((x) => `<p style="${P}">${escapeHtml(x)}</p>`).join('\n')}
 ${bullets ? `<ul style="margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.55">${bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}
 ${d.table ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 0 16px;font-size:13px;line-height:1.4">

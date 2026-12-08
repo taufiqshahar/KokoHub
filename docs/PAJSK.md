@@ -78,7 +78,9 @@ Peraturan:
 
 ### Laporan e-mel bulanan
 
-Setiap bulan (Mac–November), pentadbir dan PK menerima ringkasan tab ini melalui e-mel: berapa murid boleh naik gred dengan satu tindakan, dan tindakan apa. Pelan Pro menerima 10 nama murid terdekat. Pelan Asas menerima jumlah dan pautan naik taraf. E-mel ini menggunakan enjin yang sama. Butiran: [BILLING.md → Laporan PAJSK bulanan](BILLING.md#laporan-pajsk-bulanan).
+Setiap bulan (Mac–November), pentadbir dan PK menerima ringkasan tab ini melalui e-mel: berapa murid boleh naik gred dengan satu tindakan, dan tindakan apa. Pelan Pro menerima 10 nama murid terdekat. Pelan Asas menerima jumlah dan pautan naik taraf.
+
+Dalam Pelan Pro, **setiap guru penasihat** juga menerima senarai murid unitnya sendiri, dengan tindakan yang boleh diambil oleh guru itu. Ini penting kerana tindakan (tanda ahli aktif, penilaian, kehadiran) dibuat oleh guru penasihat, bukan PK. Senarai yang perlu dipanjangkan secara manual biasanya tersangkut. E-mel ini menggunakan enjin yang sama. Butiran: [BILLING.md → Laporan PAJSK bulanan](BILLING.md#laporan-pajsk-bulanan).
 
 Kenapa: tab ini hanya berguna jika dibuka. E-mel bulanan membawa PK kembali ke sistem dengan satu angka yang boleh diambil tindakan, dan itu memacu pembaharuan langganan.
 
@@ -95,3 +97,4 @@ Ikut jadual KPM, ahli biasa yang hadir penuh, tanpa penglibatan di luar sekolah 
 | Slip tanpa tanda DRAF | ❌ | ✅ (selepas rubrik disahkan) |
 | Peluang naik gred: senarai murid dan tindakan | Jumlah sahaja | ✅ |
 | Laporan PAJSK bulanan melalui e-mel | Jumlah + pautan naik taraf | 10 murid terdekat + tindakan |
+| E-mel bulanan kepada setiap guru penasihat | ❌ | ✅ |

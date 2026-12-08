@@ -16,6 +16,8 @@ export interface DueSchool {
   year: number;
   month: string;          // "2027-03", Malaysia time
   pro: boolean;
+  /** Pro school with advisor digests on: build one per guru penasihat. */
+  advisors: boolean;
   recipients: string[];
 }
 
@@ -33,6 +35,8 @@ export interface DigestInput {
   }>;
   assessments: Array<{ studentId: string; component: PajskComponent; komitmen: number | null; sumbangan: number | null; aktif: boolean }>;
   extras: Array<{ studentId: string; element: PajskExtraElement; marks: number }>;
+  /** Advisors of PAJSK units this year who can receive e-mail; one row per unit advised. */
+  advisors?: Array<{ teacherId: string; name: string; unitId: string }>;
 }
 
 export interface DigestStudent {
@@ -60,11 +64,34 @@ export interface DigestPayload {
   counts: Record<UpgradeLeverKind, number>;
   /** Pro only: the closest students first. */
   top: DigestStudent[];
+  /** Advisors who get their own units' list this month. */
+  advisors: number;
+}
+
+export interface AdvisorStudent extends DigestStudent {
+  unit: string;
+}
+
+/** One guru penasihat's digest: only their units' students, only actions that are theirs. */
+export interface AdvisorPayload {
+  school_name: string;
+  year: number;
+  month: string;
+  confirmed: boolean;
+  teacher_name: string;
+  units: string[];
+  near: number;
+  rows: AdvisorStudent[];
 }
 
 export const DIGEST_TOP = 10;
+export const ADVISOR_ROWS = 40;
 
-export type DigestBuild = { payload: DigestPayload; skip?: string };
+export type DigestBuild = {
+  payload: DigestPayload;
+  skip?: string;
+  advisors: Array<{ teacherId: string; payload: AdvisorPayload }>;
+};
 
 /** Pure: the school's records → this month's digest, or the reason not to send one. */
 export function buildDigest(school: DueSchool, input: DigestInput): DigestBuild {
@@ -121,26 +148,72 @@ export function buildDigest(school: DueSchool, input: DigestInput): DigestBuild 
     })
     : [];
 
+  // Per advisor: students of the units they advise whose one-step action is theirs to take
+  // (ekstra kurikulum is the PK's, so it is left out).
+  const advisors: DigestBuild['advisors'] = [];
+  if (school.advisors) {
+    const byTeacher = new Map<string, { name: string; units: Set<string> }>();
+    for (const a of input.advisors ?? []) {
+      const t = byTeacher.get(a.teacherId) ?? { name: a.name, units: new Set<string>() };
+      t.units.add(a.unitId);
+      byTeacher.set(a.teacherId, t);
+    }
+    for (const [teacherId, t] of byTeacher) {
+      const rows: AdvisorStudent[] = [];
+      for (const h of actionable) {
+        const comps = results.get(h.studentId)?.components;
+        const mine = (c: PajskComponent) => {
+          const id = comps?.[c]?.evidence.unitId;
+          return !!id && t.units.has(id);
+        };
+        const lever = h.levers.find((l) => l.enough && l.kind !== 'ekstra' && l.components.some(mine));
+        if (!lever) continue;
+        const unitOf = (c: PajskComponent) => {
+          const id = comps?.[c]?.evidence.unitId;
+          return id ? unitName.get(id) ?? c : c;
+        };
+        const s = student.get(h.studentId);
+        rows.push({
+          name: s?.name ?? '—', class_name: s?.className ?? '', unit: unitOf(lever.components.find(mine)!),
+          final: h.final, grade: h.grade, next: h.next, action: describeLever(lever, unitOf),
+        });
+      }
+      if (!rows.length) continue;
+      advisors.push({
+        teacherId,
+        payload: {
+          school_name: school.school_name, year: school.year, month: school.month, confirmed, teacher_name: t.name,
+          units: [...t.units].map((u) => unitName.get(u) ?? u).sort(), near: rows.length, rows: rows.slice(0, ADVISOR_ROWS),
+        },
+      });
+    }
+  }
+
   const payload: DigestPayload = {
     school_name: school.school_name, year: school.year, month: school.month, pro: school.pro, confirmed,
     graded, grades, near: actionable.length, to_b: actionable.filter((h) => h.next === 'B').length,
-    counts: upgradeCounts(actionable), top,
+    counts: upgradeCounts(actionable), top, advisors: advisors.length,
   };
-  if (!input.students.length) return { payload, skip: 'Tiada murid aktif' };
-  if (!graded) return { payload, skip: 'Tiada data PAJSK lagi' };
-  if (!payload.near) return { payload, skip: 'Tiada murid yang boleh naik gred dengan satu tindakan' };
-  return { payload };
+  if (!input.students.length) return { payload, skip: 'Tiada murid aktif', advisors: [] };
+  if (!graded) return { payload, skip: 'Tiada data PAJSK lagi', advisors: [] };
+  if (!payload.near) return { payload, skip: 'Tiada murid yang boleh naik gred dengan satu tindakan', advisors: [] };
+  return { payload, advisors };
 }
 
 export interface DigestDeps {
   due(): Promise<DueSchool[]>;
   input(schoolId: string, year: number): Promise<DigestInput>;
-  enqueue(schoolId: string, month: string, payload: DigestPayload, skipReason?: string): Promise<boolean>;
+  /** Records the month (PK digest + advisor digests, one transaction); `pending` = e-mails to send. */
+  enqueue(
+    schoolId: string, month: string, payload: DigestPayload, skipReason: string | undefined,
+    advisors: DigestBuild['advisors'],
+  ): Promise<{ recorded: boolean; pending: number }>;
   log?(msg: string, extra?: unknown): void;
 }
 
 /**
- * Enqueues this month's digest for every school that is owed one. One school's
+ * Enqueues this month's digests (PK + advisors) for every school owed one; returns
+ * how many e-mails are now waiting to be sent. One school's
  * failure never blocks the others: a read error is retried on the next run; a
  * build error (deterministic) is recorded as skipped so the operator sees it.
  */
@@ -161,12 +234,15 @@ export async function enqueueDigests(deps: DigestDeps): Promise<number> {
       deps.log?.('digest build failed', { school: school.school_id, error: String(e) });
       built = {
         payload: { school_name: school.school_name, year: school.year, month: school.month, pro: school.pro, confirmed: false,
-          graded: 0, grades: {}, near: 0, to_b: 0, counts: { aktif: 0, penilaian: 0, kehadiran: 0, penglibatan: 0, ekstra: 0 }, top: [] },
+          graded: 0, grades: {}, near: 0, to_b: 0, counts: { aktif: 0, penilaian: 0, kehadiran: 0, penglibatan: 0, ekstra: 0 },
+          top: [], advisors: 0 },
         skip: `Ralat menjana laporan: ${e instanceof Error ? e.message : String(e)}`.slice(0, 400),
+        advisors: [],
       };
     }
     try {
-      if (await deps.enqueue(school.school_id, school.month, built.payload, built.skip) && !built.skip) enqueued++;
+      const r = await deps.enqueue(school.school_id, school.month, built.payload, built.skip, built.advisors);
+      enqueued += r.pending;
     } catch (e) {
       deps.log?.('digest enqueue failed', { school: school.school_id, error: String(e) });
     }

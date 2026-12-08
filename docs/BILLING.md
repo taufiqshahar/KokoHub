@@ -143,6 +143,7 @@ Kitaran peringatan bermula semula setiap kali tarikh tamat langganan berubah.
 | Hari dikunci | Penghantaran dikunci, data selamat | Setiausaha + PK |
 | Sebaik bayaran diterima (FPX atau disahkan operator) | Resit dengan pautan cetak | Pembayar + Setiausaha + PK |
 | Sekali sebulan, Mac–November | Laporan PAJSK bulanan (lihat di bawah) | Setiausaha + PK |
+| Sekali sebulan, Mac–November (Pro) | Senarai murid unit sendiri yang boleh naik gred | Setiap guru penasihat |
 
 Kandungan e-mel direka untuk menukarkan peringatan kepada bayaran:
 - **Tarikh akhir yang jelas.**
@@ -213,7 +214,9 @@ Fungsi yang sama (`billing-notify`) juga menghantar laporan PAJSK bulanan. Conto
 | Enjin | `_shared/digest.ts` mengimport `src/domain/pajsk.ts` dan `pajskUpgrade.ts`. Formula KPM hanya ada satu salinan, jadi e-mel dan skrin sentiasa sama. |
 | Bila | Larian pertama dalam waktu pejabat (08:00–19:59 MYT) setiap bulan, Mac hingga November. Satu baris outbox sebulan (`pajsk_digest:<sekolah>:<YYYY-MM>`). |
 | Tidak dihantar | Tiada murid aktif, tiada data PAJSK, atau tiada murid yang boleh naik dengan satu tindakan. Baris direkod sebagai `skipped` beserta sebab, supaya sekolah itu tidak dikira semula setiap 15 minit. Sekolah yang dikunci (tamat melebihi tempoh tangguh) juga tidak menerimanya. |
-| Berhenti langgan | Tetapan → **Laporan e-mel** (admin), lajur `schools.pajsk_digest`. Laporan yang masih menunggu dilangkau sebaik suis dimatikan. |
+| Guru penasihat (Pro) | Setiap guru penasihat unit PAJSK (aktif, ada e-mel) menerima satu e-mel bagi semua unitnya: murid unit itu yang boleh naik gred, dengan tindakan yang memang kerja guru itu (ahli aktif, penilaian, kehadiran, program zon/daerah). Ekstra kurikulum ialah urusan PK, jadi tidak dimasukkan. Guru tanpa murid berkaitan tidak menerima e-mel. Maksimum 40 murid setiap e-mel. |
+| Keselamatan penerima | Alamat guru diambil daripada jadual `teachers` dalam pangkalan data, bukan daripada Edge Function. Hanya penasihat unit PAJSK sekolah itu bagi tahun semasa layak. E-mel PK dan semua e-mel guru direkod dalam satu transaksi. |
+| Berhenti langgan | Tetapan → **Laporan e-mel** (admin): `schools.pajsk_digest` (PK) dan `schools.pajsk_digest_advisors` (guru penasihat, Pro). Kedua-duanya bebas. E-mel yang masih menunggu dilangkau sebaik suis dimatikan. Guru tidak boleh berhenti sendiri; e-mel mereka menyatakan bahawa pentadbir boleh mematikannya. |
 | Lapuk | Laporan yang masih gagal selepas 3 hari tidak dihantar lewat. |
 | Had | 20 sekolah setiap larian (`pajsk_digest_due`). 2,000 sekolah selesai dalam kira-kira 25 jam pada hari pertama bulan. |
 | Ralat | Ralat membaca data dicuba semula pada larian berikutnya. Ralat membina laporan direkod sebagai `skipped` dan kelihatan di Konsol Platform. Kegagalan langkah ini tidak menghalang peringatan dan resit. |

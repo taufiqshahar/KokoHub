@@ -35,17 +35,22 @@ export function Settings() {
     }
   }
 
-  // Optimistic: the box flips at once and flips back if the save fails.
-  const [digestOn, setDigestOn] = useState(school.pajskDigest !== false);
-  async function toggleDigest(on: boolean) {
-    setDigestOn(on);
-    setBusy('digest');
+  // Optimistic: a box flips at once and flips back if the save fails.
+  const pro = hasProFeatures(school);
+  const [mail, setMail] = useState({
+    pajskDigest: school.pajskDigest !== false,
+    pajskDigestAdvisors: school.pajskDigestAdvisors !== false,
+  });
+  const MAIL_NAME = { pajskDigest: 'Laporan PAJSK bulanan', pajskDigestAdvisors: 'Senarai bulanan kepada guru penasihat' } as const;
+  async function toggleMail(key: keyof typeof mail, on: boolean) {
+    setMail((m) => ({ ...m, [key]: on }));
+    setBusy(key);
     try {
-      await repo.updateSchool(school.id, { pajskDigest: on });
+      await repo.updateSchool(school.id, { [key]: on });
       await refreshSchool();
-      toast('ok', on ? 'Laporan PAJSK bulanan dihidupkan.' : 'Laporan PAJSK bulanan dimatikan.');
+      toast('ok', `${MAIL_NAME[key]} ${on ? 'dihidupkan' : 'dimatikan'}.`);
     } catch (e) {
-      setDigestOn(!on);
+      setMail((m) => ({ ...m, [key]: !on }));
       toast('err', errMsg(e));
     } finally {
       setBusy(null);
@@ -130,13 +135,23 @@ export function Settings() {
 
           <Card title="Laporan e-mel" icon="mail">
             <label className="check">
-              <input type="checkbox" checked={digestOn} disabled={!isAdmin || busy === 'digest'} onChange={(e) => void toggleDigest(e.target.checked)} />
-              Laporan PAJSK bulanan
-              {busy === 'digest' && <span className="spinner" />}
+              <input type="checkbox" checked={mail.pajskDigest} disabled={!isAdmin || busy === 'pajskDigest'} onChange={(e) => void toggleMail('pajskDigest', e.target.checked)} />
+              {MAIL_NAME.pajskDigest}
+              {busy === 'pajskDigest' && <span className="spinner" />}
             </label>
             <p className="hint">
               Awal setiap bulan (Mac hingga November), pentadbir dan PK menerima e-mel ringkas: berapa murid boleh naik gred PAJSK dengan satu tindakan, dan tindakan apa.
-              {hasProFeatures(school) ? ' Pelan anda termasuk senarai nama murid dan tindakan bagi setiap murid.' : ' Senarai nama murid tersedia dalam Pelan Pro.'}
+              {pro ? ' Pelan anda termasuk senarai nama murid dan tindakan bagi setiap murid.' : ' Senarai nama murid tersedia dalam Pelan Pro.'}
+            </p>
+            <label className="check">
+              <input type="checkbox" checked={pro && mail.pajskDigestAdvisors} disabled={!isAdmin || !pro || busy === 'pajskDigestAdvisors'} onChange={(e) => void toggleMail('pajskDigestAdvisors', e.target.checked)} />
+              {MAIL_NAME.pajskDigestAdvisors}
+              {!pro && <Badge color="#7c3aed">Pro</Badge>}
+              {busy === 'pajskDigestAdvisors' && <span className="spinner" />}
+            </label>
+            <p className="hint">
+              Setiap guru penasihat menerima nama murid unit mereka sendiri yang boleh naik gred, berserta tindakan yang perlu diambil oleh guru itu: tanda ahli aktif, penilaian, kehadiran atau program zon.
+              {!pro && isStaff && <> <a href="#/langganan">Lihat Pelan Pro</a></>}
             </p>
             {repo.mode === 'demo' && <p className="hint" style={{ marginBottom: 0 }}>Mod demo: tiada e-mel dihantar.</p>}
           </Card>
