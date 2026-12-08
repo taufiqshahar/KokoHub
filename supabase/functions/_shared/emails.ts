@@ -86,6 +86,26 @@ export function addressTeacher(name: string): string {
     ? n : `Cikgu ${n}`;
 }
 
+/** "Sejak laporan Mac 2027: 9 murid naik gred, ..." — or '' when there is nothing to compare. */
+export function progressLine(raw: unknown): string {
+  if (!raw || typeof raw !== 'object') return '';
+  const p = raw as Record<string, unknown>;
+  const since = monthMs(p.since);
+  if (!since) return '';
+  const improved = num(p.improved);
+  const fromList = num(p.from_list);
+  const down = num(p.down);
+  const delta = num(p.avg_delta);
+  const pts = (v: number) => Math.abs(v).toFixed(2).replace(/\.?0+$/, '');
+  const parts = [improved > 0
+    ? `Sejak laporan ${since}: ${improved} murid naik gred${fromList ? `, termasuk ${fromList} daripada senarai bulan lepas` : ''}.`
+    : `Sejak laporan ${since}: belum ada murid naik gred. Tindakan dalam senarai di bawah boleh mengubahnya bulan ini.`];
+  if (delta >= 0.01) parts.push(`Purata markah murid meningkat ${pts(delta)} markah.`);
+  else if (delta <= -0.01) parts.push(`Purata markah murid turun ${pts(delta)} markah.`);
+  if (down > 0) parts.push(`${down} murid turun gred, biasanya kerana pembetulan data atau perubahan rubrik. Semak tab Markah murid.`);
+  return parts.join(' ');
+}
+
 function advisorDraft(n: NotificationRow, base: string, school: string): Draft {
   const p = n.payload;
   const near = num(p.near);
@@ -99,6 +119,9 @@ function advisorDraft(n: NotificationRow, base: string, school: string): Draft {
     heading: `${near} murid ${units.length === 1 ? units[0] : 'unit anda'} boleh naik gred`,
     greeting: `Salam sejahtera ${addressTeacher(str(p.teacher_name))},`,
     paragraphs: [
+      ...(p.progress && typeof p.progress === 'object' && num((p.progress as Record<string, unknown>).improved) > 0
+        ? [`Sejak laporan ${monthMs((p.progress as Record<string, unknown>).since)}: ${num((p.progress as Record<string, unknown>).improved)} murid ${where} naik gred. Terima kasih atas usaha Cikgu.`]
+        : []),
       `Bulan ini, ${near} murid ${where} berada dalam lingkungan 5 markah daripada gred PAJSK seterusnya. Tindakan di sebelah setiap nama sudah mencukupi untuk murid itu naik satu gred.`,
     ],
     table: {
@@ -132,6 +155,7 @@ function digestDraft(n: NotificationRow, base: string, school: string): Draft {
     subject: `PAJSK ${month}: ${near} murid boleh naik gred dengan satu tindakan`,
     heading: `${near} murid boleh naik gred bulan ini`,
     paragraphs: [
+      ...(progressLine(p.progress) ? [progressLine(p.progress)] : []),
       `Laporan PAJSK bulanan ${school}${month ? ` bagi ${month}` : ''}: ${near} murid berada dalam lingkungan 5 markah daripada gred seterusnya dan boleh naik dengan satu tindakan sahaja${toB ? `, termasuk ${toB} murid yang boleh naik ke gred B` : ''}.`,
       ...(spread ? [`Taburan gred semasa (${num(p.graded)} murid): ${spread}.`] : []),
       'Murid ini boleh naik gred jika:',

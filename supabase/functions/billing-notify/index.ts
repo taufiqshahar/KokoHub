@@ -5,7 +5,7 @@
 import { handleNotify, sendViaResend } from '../_shared/notify.ts';
 import type { NotificationRow } from '../_shared/emails.ts';
 import { requireEnv, rpc } from '../_shared/db.ts';
-import { enqueueDigests, type DigestInput, type DueSchool } from '../_shared/digest.ts';
+import { enqueueDigests, type DigestInput, type DigestSnapshot, type DueSchool } from '../_shared/digest.ts';
 
 const env = (k: string) => Deno.env.get(k);
 const SUPABASE_URL = requireEnv(env, 'SUPABASE_URL');
@@ -25,6 +25,10 @@ Deno.serve((req) =>
     enqueueDigests: () => enqueueDigests({
       due: () => rpc<DueSchool[]>(SUPABASE_URL, 'pajsk_digest_due', {}, service),
       input: (school, year) => rpc<DigestInput>(SUPABASE_URL, 'pajsk_digest_input', { p_school: school, p_year: year }, service),
+      previous: (school, year) => rpc<{ month: string; data: DigestSnapshot } | null>(
+        SUPABASE_URL, 'pajsk_digest_previous', { p_school: school, p_year: year }, service),
+      snapshot: (school, month, year, data) => rpc<void>(
+        SUPABASE_URL, 'pajsk_digest_snapshot', { p_school: school, p_month: month, p_year: year, p_data: data }, service),
       enqueue: (school, month, payload, skip, advisors) => rpc<{ recorded: boolean; pending: number }>(
         SUPABASE_URL, 'pajsk_digest_enqueue',
         { p_school: school, p_month: month, p_payload: payload, p_skip_reason: skip ?? null, p_advisors: advisors }, service),

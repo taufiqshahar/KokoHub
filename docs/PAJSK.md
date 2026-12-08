@@ -82,6 +82,8 @@ Setiap bulan (Mac–November), pentadbir dan PK menerima ringkasan tab ini melal
 
 Dalam Pelan Pro, **setiap guru penasihat** juga menerima senarai murid unitnya sendiri, dengan tindakan yang boleh diambil oleh guru itu. Ini penting kerana tindakan (tanda ahli aktif, penilaian, kehadiran) dibuat oleh guru penasihat, bukan PK. Senarai yang perlu dipanjangkan secara manual biasanya tersangkut. E-mel ini menggunakan enjin yang sama. Butiran: [BILLING.md → Laporan PAJSK bulanan](BILLING.md#laporan-pajsk-bulanan).
 
+Mulai bulan kedua, e-mel dibuka dengan **kemajuan sejak laporan lepas**: berapa murid naik gred, berapa daripadanya ada dalam senarai bulan lepas, dan perubahan purata markah. Ini bukti nilai dalam angka sekolah sendiri, yang boleh dipetik oleh PK semasa memperbaharui langganan.
+
 Kenapa: tab ini hanya berguna jika dibuka. E-mel bulanan membawa PK kembali ke sistem dengan satu angka yang boleh diambil tindakan, dan itu memacu pembaharuan langganan.
 
 ### Implikasi markah (penting untuk demo dan jualan)

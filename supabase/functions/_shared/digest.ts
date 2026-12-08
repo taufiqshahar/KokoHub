@@ -37,6 +37,25 @@ export interface DigestInput {
   extras: Array<{ studentId: string; element: PajskExtraElement; marks: number }>;
   /** Advisors of PAJSK units this year who can receive e-mail; one row per unit advised. */
   advisors?: Array<{ teacherId: string; name: string; unitId: string }>;
+  /** Last month's snapshot of the same school year (public.pajsk_digest_previous), if any. */
+  previous?: { month: string; data: DigestSnapshot } | null;
+}
+
+/** Stored each month so the next digest can show what changed. */
+export interface DigestSnapshot {
+  /** Every graded student: [final score, grade]. */
+  grades: Record<string, [number, string]>;
+  /** Students who were one action from the next grade. */
+  near: string[];
+}
+
+/** What changed since the previous digest. */
+export interface DigestProgress {
+  since: string;            // "2027-03"
+  improved: number;         // moved up at least one grade
+  from_list: number;        // ... of whom were on last month's list
+  down: number;             // moved down (data corrections, rubric change)
+  avg_delta: number;        // mean change in final score, students in both months
 }
 
 export interface DigestStudent {
@@ -66,6 +85,7 @@ export interface DigestPayload {
   top: DigestStudent[];
   /** Advisors who get their own units' list this month. */
   advisors: number;
+  progress?: DigestProgress;
 }
 
 export interface AdvisorStudent extends DigestStudent {
@@ -82,6 +102,8 @@ export interface AdvisorPayload {
   units: string[];
   near: number;
   rows: AdvisorStudent[];
+  /** Students of this teacher's units who moved up since the previous digest. */
+  progress?: { since: string; improved: number };
 }
 
 export const DIGEST_TOP = 10;
@@ -91,7 +113,31 @@ export type DigestBuild = {
   payload: DigestPayload;
   skip?: string;
   advisors: Array<{ teacherId: string; payload: AdvisorPayload }>;
+  snapshot: DigestSnapshot;
 };
+
+/** Pure: compares two snapshots; `only` limits it to some students (an advisor's units). */
+export function compareSnapshots(
+  gradeOrder: readonly string[], since: string, prev: DigestSnapshot, cur: DigestSnapshot, only?: ReadonlySet<string>,
+): DigestProgress {
+  const rank = (g: string) => gradeOrder.indexOf(g);   // 0 = best
+  const wasNear = new Set(prev.near);
+  let improved = 0, fromList = 0, down = 0, sum = 0, n = 0;
+  for (const [id, [final, grade]] of Object.entries(cur.grades)) {
+    if (only && !only.has(id)) continue;
+    const before = prev.grades[id];
+    if (!before) continue;
+    n++;
+    sum += final - before[0];
+    const a = rank(before[1]), b = rank(grade);
+    if (a < 0 || b < 0) continue;   // grade not in today's rubric
+    if (b < a) {
+      improved++;
+      if (wasNear.has(id)) fromList++;
+    } else if (b > a) down++;
+  }
+  return { since, improved, from_list: fromList, down, avg_delta: n ? Math.round((sum / n) * 100) / 100 : 0 };
+}
 
 /** Pure: the school's records → this month's digest, or the reason not to send one. */
 export function buildDigest(school: DueSchool, input: DigestInput): DigestBuild {
@@ -126,12 +172,18 @@ export function buildDigest(school: DueSchool, input: DigestInput): DigestBuild 
   const actionable = hints.filter((h) => h.levers.some((l) => l.enough));
 
   const grades: Record<string, number> = {};
+  const snapshot: DigestSnapshot = { grades: {}, near: actionable.map((h) => h.studentId) };
   let graded = 0;
   for (const r of results.values()) {
     if (r.grade === 'TL') continue;
     graded++;
     grades[r.grade] = (grades[r.grade] ?? 0) + 1;
+    snapshot.grades[r.studentId] = [r.final, r.grade];
   }
+  const gradeOrder = [...rubric.grades].sort((a, b) => b.min - a.min).map((g) => g.grade);
+  const prev = input.previous ?? null;
+  const progressFor = (only?: ReadonlySet<string>) =>
+    prev && prev.month < school.month ? compareSnapshots(gradeOrder, prev.month, prev.data, snapshot, only) : undefined;
 
   const student = new Map(input.students.map((s) => [s.id, s]));
   const unitName = new Map(input.units.map((u) => [u.id, u.name]));
@@ -179,11 +231,14 @@ export function buildDigest(school: DueSchool, input: DigestInput): DigestBuild 
         });
       }
       if (!rows.length) continue;
+      const theirs = new Set(input.memberships.filter((m) => t.units.has(m.unitId)).map((m) => m.studentId));
+      const p = progressFor(theirs);
       advisors.push({
         teacherId,
         payload: {
           school_name: school.school_name, year: school.year, month: school.month, confirmed, teacher_name: t.name,
           units: [...t.units].map((u) => unitName.get(u) ?? u).sort(), near: rows.length, rows: rows.slice(0, ADVISOR_ROWS),
+          ...(p && p.improved > 0 ? { progress: { since: p.since, improved: p.improved } } : {}),
         },
       });
     }
@@ -194,15 +249,21 @@ export function buildDigest(school: DueSchool, input: DigestInput): DigestBuild 
     graded, grades, near: actionable.length, to_b: actionable.filter((h) => h.next === 'B').length,
     counts: upgradeCounts(actionable), top, advisors: advisors.length,
   };
-  if (!input.students.length) return { payload, skip: 'Tiada murid aktif', advisors: [] };
-  if (!graded) return { payload, skip: 'Tiada data PAJSK lagi', advisors: [] };
-  if (!payload.near) return { payload, skip: 'Tiada murid yang boleh naik gred dengan satu tindakan', advisors: [] };
-  return { payload, advisors };
+  const progress = progressFor();
+  if (progress) payload.progress = progress;
+  if (!input.students.length) return { payload, skip: 'Tiada murid aktif', advisors: [], snapshot };
+  if (!graded) return { payload, skip: 'Tiada data PAJSK lagi', advisors: [], snapshot };
+  if (!payload.near) return { payload, skip: 'Tiada murid yang boleh naik gred dengan satu tindakan', advisors: [], snapshot };
+  return { payload, advisors, snapshot };
 }
 
 export interface DigestDeps {
   due(): Promise<DueSchool[]>;
   input(schoolId: string, year: number): Promise<DigestInput>;
+  /** The previous snapshot of this school year, or null. */
+  previous(schoolId: string, year: number): Promise<{ month: string; data: DigestSnapshot } | null>;
+  /** Stores this month's snapshot; called only once the month is recorded. */
+  snapshot(schoolId: string, month: string, year: number, data: DigestSnapshot): Promise<void>;
   /** Records the month (PK digest + advisor digests, one transaction); `pending` = e-mails to send. */
   enqueue(
     schoolId: string, month: string, payload: DigestPayload, skipReason: string | undefined,
@@ -222,7 +283,10 @@ export async function enqueueDigests(deps: DigestDeps): Promise<number> {
   for (const school of await deps.due()) {
     let input: DigestInput;
     try {
-      input = await deps.input(school.school_id, school.year);
+      const [records, previous] = await Promise.all([
+        deps.input(school.school_id, school.year), deps.previous(school.school_id, school.year),
+      ]);
+      input = { ...records, previous };
     } catch (e) {
       deps.log?.('digest input failed', { school: school.school_id, error: String(e) });
       continue;
@@ -238,13 +302,21 @@ export async function enqueueDigests(deps: DigestDeps): Promise<number> {
           top: [], advisors: 0 },
         skip: `Ralat menjana laporan: ${e instanceof Error ? e.message : String(e)}`.slice(0, 400),
         advisors: [],
+        snapshot: { grades: {}, near: [] },
       };
     }
+    let recorded = false;
     try {
       const r = await deps.enqueue(school.school_id, school.month, built.payload, built.skip, built.advisors);
       enqueued += r.pending;
+      recorded = r.recorded;
     } catch (e) {
       deps.log?.('digest enqueue failed', { school: school.school_id, error: String(e) });
+    }
+    // A missing snapshot only means next month compares against an older one.
+    if (recorded && Object.keys(built.snapshot.grades).length) {
+      await deps.snapshot(school.school_id, school.month, school.year, built.snapshot)
+        .catch((e) => deps.log?.('digest snapshot failed', { school: school.school_id, error: String(e) }));
     }
   }
   return enqueued;

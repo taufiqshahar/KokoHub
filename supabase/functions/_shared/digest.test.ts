@@ -1,7 +1,7 @@
 // deno test supabase/functions   (npm run test:functions)
 import { assert } from './test_assert.ts';
-import { buildDigest, enqueueDigests, type DigestInput, type DigestPayload, type DueSchool } from './digest.ts';
-import { addressTeacher, monthMs, renderNotification, type NotificationRow } from './emails.ts';
+import { buildDigest, compareSnapshots, enqueueDigests, type DigestInput, type DigestPayload, type DueSchool } from './digest.ts';
+import { addressTeacher, monthMs, progressLine, renderNotification, type NotificationRow } from './emails.ts';
 
 const APP = 'https://app.kokohub.my';
 
@@ -104,12 +104,64 @@ Deno.test('advisors: none for a school without the advisor digest (Basic or swit
   assert.deepEqual(buildDigest(school(), input()).advisors, [], 'older input without the advisors list');
 });
 
+// ---- progress since last month ---------------------------------------------------------
+Deno.test('compareSnapshots: up, down, from last month\'s list, average change, limited to some students', () => {
+  const order = ['A', 'B', 'C', 'D', 'E'];
+  const prev = { grades: { a: [58, 'C'], b: [59, 'C'], c: [61, 'B'], d: [30, 'D'], x: [50, 'C'] }, near: ['a', 'd'] } as const;
+  const cur = { grades: { a: [61, 'B'], b: [62, 'B'], c: [59, 'C'], d: [41, 'C'], n: [70, 'B'] }, near: [] };
+  const p = compareSnapshots(order, '2027-03', prev as never, cur as never);
+  assert.deepEqual(p, { since: '2027-03', improved: 3, from_list: 2, down: 1, avg_delta: 3.75 },
+    'a, b, d up (a, d were on the list); c down; new student n and departed x ignored');
+  assert.deepEqual(compareSnapshots(order, '2027-03', prev as never, cur as never, new Set(['a', 'c'])),
+    { since: '2027-03', improved: 1, from_list: 1, down: 1, avg_delta: 0.5 });
+  const renamed = compareSnapshots(['CEMERLANG', 'BAIK'], '2027-03', prev as never, cur as never);
+  assert.equal(renamed.improved + renamed.down, 0, 'grades not in today\'s rubric are not compared');
+});
+
+Deno.test('digest: snapshot stored every month; progress only against an earlier month', () => {
+  const first = buildDigest(school(), input());
+  assert.equal(Object.keys(first.snapshot.grades).length, 6, 'every graded student');
+  assert.deepEqual(first.snapshot.near.sort(), ['s1', 's4']);
+  assert.equal(first.payload.progress, undefined, 'first month: nothing to compare');
+
+  // Last month s1 was C 54 and on the list; s4 was D 30. Now s1 is still C (56.36), s4 still D.
+  // s3 was a D last month and is a C now.
+  const prev = { month: '2027-02', data: { grades: { s1: [54, 'C'], s3: [38, 'D'], s4: [30, 'D'] }, near: ['s1', 's3'] } } as never;
+  const next = buildDigest(school({ month: '2027-03' }), input({ previous: prev, advisors: ADVISORS }));
+  assert.equal(next.payload.progress?.improved, 1);
+  assert.equal(next.payload.progress?.from_list, 1);
+  assert.equal(next.payload.progress?.since, '2027-02');
+  assert.equal(buildDigest(school({ month: '2027-02' }), input({ previous: prev })).payload.progress, undefined,
+    'a snapshot of the same month (re-run) is never compared with itself');
+  assert.equal(next.advisors[0]?.payload.progress?.improved, 1, 'Robotik advisor: s3 is in their unit');
+  const noneUp = buildDigest(school(), input({ previous: { month: '2027-02', data: { grades: { s1: [54, 'C'] }, near: [] } } as never, advisors: ADVISORS }));
+  assert.equal(noneUp.advisors[0]?.payload.progress, undefined, 'advisors are only told good news');
+  assert.ok(noneUp.payload.progress, 'the PK is told either way');
+  const skipped = buildDigest(school(), input({ students: input().students.slice(3, 4) }));
+  assert.ok(skipped.skip && Object.keys(skipped.snapshot.grades).length === 1, 'a skipped month still yields a snapshot');
+});
+
+Deno.test('progress copy', () => {
+  assert.equal(progressLine(undefined), '');
+  assert.equal(progressLine({ since: '2027-03', improved: 9, from_list: 4, down: 0, avg_delta: 1.8 }),
+    'Sejak laporan Mac 2027: 9 murid naik gred, termasuk 4 daripada senarai bulan lepas. Purata markah murid meningkat 1.8 markah.');
+  assert.equal(progressLine({ since: '2027-03', improved: 0, from_list: 0, down: 2, avg_delta: -0.5 }),
+    'Sejak laporan Mac 2027: belum ada murid naik gred. Tindakan dalam senarai di bawah boleh mengubahnya bulan ini. Purata markah murid turun 0.5 markah. 2 murid turun gred, biasanya kerana pembetulan data atau perubahan rubrik. Semak tab Markah murid.');
+  const pk = renderNotification(digestRow({ progress: { since: '2027-02', improved: 3, from_list: 2, down: 0, avg_delta: 0 } }), APP);
+  assert.ok(pk.text.indexOf('Sejak laporan Februari 2027: 3 murid naik gred, termasuk 2') < pk.text.indexOf('Laporan PAJSK bulanan'), 'PK: progress first');
+  const adv = buildDigest(school(), input({ advisors: ADVISORS })).advisors[0]!.payload;
+  const t = renderNotification({ id: 'n', school_id: 'sch-1', kind: 'pajsk_digest_advisor', invoice_id: null, recipients: [],
+    payload: { ...adv, progress: { since: '2027-02', improved: 2 } } as unknown as Record<string, unknown> }, APP);
+  assert.ok(t.text.includes('Sejak laporan Februari 2027: 2 murid ROBOTIK naik gred. Terima kasih atas usaha Cikgu.'), 'advisor thanks');
+});
+
 // ---- orchestration -----------------------------------------------------------------
 Deno.test('enqueueDigests: one school failing never blocks the others', async () => {
   const calls: Array<[string, string, boolean, string | undefined]> = [];
   const logs: string[] = [];
+  const saved: string[] = [];
   const n = await enqueueDigests({
-    due: async () => [school({ school_id: 'a' }), school({ school_id: 'b' }), school({ school_id: 'c' }), school({ school_id: 'd' })],
+    due: async () => [school({ school_id: 'a' }), school({ school_id: 'b' }), school({ school_id: 'c' }), school({ school_id: 'd' }), school({ school_id: 'e' })],
     input: async (id) => {
       if (id === 'b') throw new Error('timeout');
       if (id === 'c') return { ...input(), students: null } as unknown as DigestInput;   // builder throws
@@ -120,12 +172,19 @@ Deno.test('enqueueDigests: one school failing never blocks the others', async ()
       // d: a concurrent run got there first
       return id === 'd' ? { recorded: false, pending: 0 } : { recorded: true, pending: skip ? 0 : 3 };
     },
+    previous: async (id) => (id === 'e' ? Promise.reject(new Error('timeout')) : null),
+    snapshot: async (id, month, year, data) => {
+      saved.push(`${id}:${month}:${year}:${Object.keys(data.grades).length}`);
+      if (id === 'a') throw new Error('disk full');
+    },
     log: (m) => logs.push(m),
   });
   assert.equal(n, 3, 'counts the e-mails the database queued (PK + advisors)');
+  assert.deepEqual(saved, ['a:2027-03:2027:6'], 'snapshot only for a recorded month with grades (not c: build error, not d: not recorded)');
   assert.deepEqual(calls.map((c) => c[0]), ['a', 'c', 'd'], 'b (read error) is left for the next run');
   assert.ok(calls[1]?.[3]?.startsWith('Ralat menjana laporan'), 'build error recorded as skipped for the operator');
-  assert.deepEqual(logs, ['digest input failed', 'digest build failed']);
+  assert.deepEqual(logs, ['digest snapshot failed', 'digest input failed', 'digest build failed', 'digest input failed'],
+    'a failed snapshot is logged, not fatal; a failed previous-snapshot read is retried like any read');
 });
 
 // ---- e-mail ----------------------------------------------------------------------------
