@@ -483,7 +483,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .grade-bar .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 
 .sheet.pajsk-sheet { height: 297mm; padding: 6mm 12mm; display: grid; grid-template-rows: repeat(2, 1fr); gap: 0; overflow: hidden; }
-.pajsk-slip { position: relative; display: flex; flex-direction: column; gap: 2mm; padding: 3.5mm 0; font-size: 9pt; overflow: hidden; }
+.pajsk-slip { position: relative; display: flex; flex-direction: column; gap: 1.5mm; padding: 3mm 0; font-size: 9pt; overflow: hidden; }
 .pajsk-slip + .pajsk-slip { border-top: .3mm dashed #94a3b8; }
 .pajsk-slip .doc-head { padding-bottom: 4px; }
 .pajsk-slip .doc-logo { width: 40px; height: 40px; }
@@ -502,7 +502,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .kpm-guide ul { margin: 4px 0 0; padding-left: 18px; columns: 2; column-gap: 16px; }
 .kpm-guide .grid > div:last-child ul { columns: 1; }
 .slip-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; margin-top: auto; font-size: 8.5pt; text-align: center; }
-.slip-sign .line { display: block; border-top: .3mm dotted #111; margin: 6mm 6mm 1mm; }
+.slip-sign .line { display: block; border-top: .3mm dotted #111; margin: 5mm 6mm 1mm; }
 .pajsk-slip .doc-foot { font-size: 7pt; }
 .watermark { position: absolute; inset: 0; display: grid; place-items: center; font: 900 64pt system-ui, sans-serif; color: rgba(220, 38, 38, .09); transform: rotate(-18deg); pointer-events: none; letter-spacing: .2em; }
 .doc-table .num { text-align: right; }

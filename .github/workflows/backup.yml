@@ -31,7 +31,6 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       PG_MAJOR: '17'
-      OUT: ${{ runner.temp }}/backup
       R2_BUCKET: ${{ vars.R2_BUCKET }}
       R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -42,6 +41,10 @@ jobs:
       AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
     steps:
       - uses: actions/checkout@v4
+
+      # (runner.temp is not available in job-level env, so the path is set here)
+      - name: Working folder
+        run: echo "OUT=$RUNNER_TEMP/backup" >> "$GITHUB_ENV"
 
       - name: Check settings
         env:

@@ -218,8 +218,24 @@ const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log(
   assert(await page.locator('.pajsk-slip').count() === classCount, 'one slip per student');
   assert(await page.locator('.sheet.pajsk-sheet').count() === Math.ceil(classCount / 2), 'two slips per A4 sheet');
   assert(await page.locator('.pajsk-slip .watermark').count() === 0, 'confirmed rubric: no DRAF watermark');
-  const fit = await page.locator('.pajsk-slip').evaluateAll((els) => els.map((e) => e.scrollHeight - e.clientHeight));
-  assert(fit.every((x) => x <= 1), `slip content fits its half page (${Math.max(...fit)})`);
+  // Must fit whatever sans-serif the school's computer has: system-ui differs per OS
+  // (Segoe UI, Roboto, SF, Inter, DejaVu Sans), so check the widest common ones too.
+  for (const font of [null, 'DejaVu Sans', 'Liberation Sans', 'Arial']) {
+    const fit = await page.evaluate((f) => {
+      if (f) document.documentElement.style.setProperty('--font', `'${f}', sans-serif`);
+      else document.documentElement.style.removeProperty('--font');
+      // Spare height: what the signature block's auto top margin absorbs (negative = clipped).
+      return [...document.querySelectorAll('.pajsk-slip')].map((e) => {
+        const sign = e.querySelector('.slip-sign');
+        const gap = parseFloat(getComputedStyle(e).rowGap) || 0;
+        const spare = sign.getBoundingClientRect().top - sign.previousElementSibling.getBoundingClientRect().bottom - gap;
+        return e.scrollHeight > e.clientHeight + 1 ? -(e.scrollHeight - e.clientHeight) : spare;
+      });
+    }, font);
+    const spare = Math.min(...fit);
+    assert(spare >= 6, `slip fits its half page with room to spare in ${font ?? 'the default font'} (${spare.toFixed(1)} px)`);
+  }
+  await page.evaluate(() => document.documentElement.style.removeProperty('--font'));
   const hs = await page.locator('.sheet.pajsk-sheet').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
   assert(hs.every((h) => h <= 1124), 'sheets are A4 height');
   await page.locator('.sheet.pajsk-sheet').first().screenshot({ path: OUT + 'pajsk-slip.png' });

@@ -1,7 +1,7 @@
 // Certificates E2E: issue → print → SCAN the printed QR → open it signed out → revoke.
 const { chromium } = require('playwright');
 const OUT = require('./shots.cjs');
-const JSQR = '/home/user/KokoHub/node_modules/jsqr/dist/jsQR.js';
+const JSQR = require.resolve('jsqr/dist/jsQR.js');
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 (async () => {
   const browser = await chromium.launch();
