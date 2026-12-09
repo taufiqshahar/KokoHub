@@ -22,7 +22,7 @@ Data sebenar biasanya kurang termampat berbanding data sintetik. Anggap 50–150
 
 ## Apa yang TIDAK dibackup
 
-- **Gambar.** Bucket `school-media` di Supabase Storage tidak termasuk. Fasa 4 akan memindahkan gambar ke R2, dengan peraturan *bucket lock* sendiri. Sebelum itu, jangan bergantung pada satu salinan sahaja.
+- **Gambar di Supabase Storage.** Selepas gambar dipindahkan ke R2 ([MEDIA.md](MEDIA.md)) dan `R2_MEDIA_BUCKET` ditetapkan, workflow ini turut menyalin gambar baharu setiap hari ke `media/`. Sebelum itu, gambar di Supabase tiada backup.
 - **Tetapan platform.** Ini termasuk tetapan Auth, rahsia Edge Function/Worker dan DNS. Simpan senarai tetapan ini dalam pengurus kata laluan.
 - **Struktur skema `auth`.** Hanya datanya yang dibackup. Strukturnya milik platform (Supabase, atau Better Auth kelak).
 
@@ -112,6 +112,7 @@ Pergi ke **Settings → Secrets and variables → Actions**.
 | Variable | `R2_ACCOUNT_ID` | ID akaun Cloudflare |
 | Variable | `R2_BUCKET` | `kokohub-backups` |
 | Variable | `BACKUP_AGE_RECIPIENT` | kunci awam `age1...` dari langkah 1 |
+| Variable (pilihan) | `R2_MEDIA_BUCKET` | `kokohub-media`: gambar turut disalin ke `media/` ([MEDIA.md](MEDIA.md)). Token R2 perlu akses baca pada bucket ini |
 
 Workflow menyemak semua tetapan ini dahulu. Jika ada yang tiada, ia gagal dengan senarai nama yang tiada.
 

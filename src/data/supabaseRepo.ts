@@ -14,6 +14,7 @@ import {
   AppError, type PajskAssessmentInput, type PajskExtraInput, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
   type Repo, type StudentInput, type TeacherInput, type UnitInput,
 } from './repo';
+import { createMediaClient, type MediaClient } from './mediaClient';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -115,8 +116,14 @@ export class SupabaseRepo implements Repo {
   private readonly db: SupabaseClient;
   private readonly urlCache = new Map<string, { url: string; exp: number }>();
 
-  constructor(url: string, anonKey: string) {
+  private readonly media?: MediaClient;
+
+  /** With mediaUrl, photos go through the kokohub-media Worker (R2); otherwise Supabase Storage. */
+  constructor(url: string, anonKey: string, mediaUrl?: string) {
     this.db = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+    if (mediaUrl) {
+      this.media = createMediaClient(mediaUrl, async () => (await this.db.auth.getSession()).data.session?.access_token ?? null);
+    }
   }
 
   // ---- auth --------------------------------------------------------------
@@ -506,6 +513,7 @@ export class SupabaseRepo implements Repo {
 
   // ---- media -------------------------------------------------------------
   async uploadImage(schoolId: string, kind: ImageKind, blob: Blob): Promise<string> {
+    if (this.media) return this.media.upload(schoolId, kind, blob);
     const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
     const path = `${schoolId}/${kind}/${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;
     const { error } = await this.db.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, upsert: false });
@@ -515,6 +523,7 @@ export class SupabaseRepo implements Repo {
 
   async imageUrl(path: string): Promise<string> {
     if (path.startsWith('data:') || path.startsWith('blob:') || path.startsWith('http')) return path;
+    if (this.media) return this.media.url(path);
     const hit = this.urlCache.get(path);
     if (hit && hit.exp > Date.now()) return hit.url;
     const { data, error } = await this.db.storage.from(BUCKET).createSignedUrl(path, 3600);

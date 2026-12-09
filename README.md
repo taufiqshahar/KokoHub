@@ -55,6 +55,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    supabase/migrations/20261214000000_pajsk_progress_report.sql
    supabase/migrations/20261215000000_pajsk_snapshot_always.sql
    supabase/migrations/20261216000000_rls_performance.sql
+   supabase/migrations/20261217000000_media_access.sql
    ```
 3. Konfigurasi di **Authentication**:
    - **URL Configuration**:
@@ -68,8 +69,9 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    VITE_SUPABASE_ANON_KEY=<anon / publishable key>
    ```
    Kunci anon selamat didedahkan kepada pelayar kerana semua akses dikawal oleh RLS. **Jangan** sekali-kali letak kunci `service_role` di frontend.
-5. Untuk menerima bayaran dan menghantar e-mel peringatan, ikut [`docs/BILLING.md`](docs/BILLING.md): Billplz, Resend, pg_cron dan butiran penjual.
-6. `npm run build`. Folder `dist/` ialah laman statik dan boleh dihoskan di Netlify, Vercel, Cloudflare Pages atau Firebase Hosting.
+5. Pilihan (disyorkan untuk >1 GB gambar): simpan gambar di Cloudflare R2 dengan Worker `kokohub-media` dan tetapkan `VITE_MEDIA_URL`. Lihat [`docs/MEDIA.md`](docs/MEDIA.md).
+6. Untuk menerima bayaran dan menghantar e-mel peringatan, ikut [`docs/BILLING.md`](docs/BILLING.md): Billplz, Resend, pg_cron dan butiran penjual.
+7. `npm run build`. Folder `dist/` ialah laman statik dan boleh dihoskan di Netlify, Vercel, Cloudflare Pages atau Firebase Hosting.
 
 ### Aliran pengguna
 
@@ -116,9 +118,10 @@ supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
   bench/       ujian beban 100 sekolah (npm run bench:db)
-  tests/       ujian SQL: RLS (37) + pengebilan (40) + e-mel (21) + laporan tahunan (23) + sijil (29) + PAJSK (33) + PAJSK KPM/Pro (30)
+  tests/       ujian SQL: RLS, pengebilan, e-mel, laporan tahunan, sijil, PAJSK, prestasi RLS, akses gambar
 workers/
   notify/      Cloudflare Worker: peringatan, laporan PAJSK bulanan, outbox e-mel (docs/WORKERS.md)
+  media/       Cloudflare Worker: gambar dalam R2 dengan URL bertandatangan (docs/MEDIA.md)
 scripts/
   backup/      backup harian: dump, semakan restore, ujian kendiri (docs/BACKUP.md)
 .github/workflows/
@@ -144,7 +147,7 @@ Peraturan untuk polisi baharu (dikuatkuasakan oleh `supabase/tests/67_rls_perfor
 ## Nota keselamatan
 
 - No. KP disimpan dalam jadual `student_identities`, yang hanya boleh dibaca oleh staf (`admin`/`pk`).
-- Gambar disimpan dalam bucket peribadi `school-media/{school_id}/...` dan diakses dengan URL bertandatangan.
+- Gambar disimpan dalam bucket peribadi (`school-media` di Supabase, atau R2 melalui `kokohub-media` jika `VITE_MEDIA_URL` ditetapkan) dan hanya boleh diakses dengan URL bertandatangan yang tamat tempoh. Ahli sekolah lain tidak boleh membacanya. Jenis fail disemak dari bait sebenar. Lihat [docs/MEDIA.md](docs/MEDIA.md).
 - Setiap perubahan pada jadual utama direkodkan dalam `audit_log`.
 - Sistem menghalang sekolah daripada kehilangan admin terakhir.
 - Pangkalan data dibackup setiap hari, disulitkan dengan kunci awam `age`, ke Cloudflare R2. Setiap backup dipulihkan dan disemak sebelum dimuat naik. Kunci peribadi disimpan di luar talian. Lihat [docs/BACKUP.md](docs/BACKUP.md).

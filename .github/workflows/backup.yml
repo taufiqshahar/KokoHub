@@ -101,3 +101,17 @@ jobs:
               || { echo "::error::$p/$NAME.tar.age in R2 differs from what was uploaded"; exit 1; }
             echo "stored $p/$NAME.tar.age ($(stat -c %s "$RUNNER_TEMP/$NAME.tar.age") bytes)"
           done
+
+      # Photos (workers/media): copied server-side into the backup bucket, never deleted
+      # there by a deletion in the app; the media/ lifecycle rule removes a copy after a
+      # year, and the next run copies it again while the photo still exists.
+      - name: Copy new photos to the backup bucket
+        if: vars.R2_MEDIA_BUCKET != ''
+        env:
+          R2_MEDIA_BUCKET: ${{ vars.R2_MEDIA_BUCKET }}
+        run: |
+          aws s3 sync --only-show-errors --endpoint-url "$R2_ENDPOINT" "s3://$R2_MEDIA_BUCKET" "s3://$R2_BUCKET/media/"
+          src="$(aws s3 ls --recursive --summarize --endpoint-url "$R2_ENDPOINT" "s3://$R2_MEDIA_BUCKET" | awk '/Total Objects/ {print $3}')"
+          dst="$(aws s3 ls --recursive --summarize --endpoint-url "$R2_ENDPOINT" "s3://$R2_BUCKET/media/" | awk '/Total Objects/ {print $3}')"
+          echo "photos: $src in the app bucket, $dst in the backup"
+          [ "${dst:-0}" -ge "${src:-0}" ] || { echo "::error::backup holds fewer photos ($dst) than the app ($src)"; exit 1; }

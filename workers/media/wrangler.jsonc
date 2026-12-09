@@ -1,0 +1,13 @@
+// kokohub-media — see docs/MEDIA.md for setup.
+// Settings (DB_REST_URL, DB_ANON_KEY, APP_ORIGINS) and the secret MEDIA_SIGNING_KEY are
+// set in the dashboard or with `npx wrangler secret put`, never in this file.
+{
+  "name": "kokohub-media",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Serve from a custom domain (routes) in production; workers.dev is fine to start.
+  "workers_dev": true,
+  "preview_urls": false,
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "kokohub-media" }],
+  "observability": { "enabled": true }
+}
