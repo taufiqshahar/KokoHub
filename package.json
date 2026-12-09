@@ -13,7 +13,8 @@
     "test:db": "bash supabase/tests/run.sh",
     "bench:db": "bash supabase/bench/run.sh",
     "test:backup": "bash scripts/backup/selftest.sh",
-    "test:functions": "cd supabase/functions && npx -y deno@2 test --no-prompt"
+    "test:functions": "cd supabase/functions && npx -y deno@2 test --no-prompt",
+    "e2e": "bash e2e/run.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -25,6 +26,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "jsqr": "^1.4.0",
+    "playwright": "1.63.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

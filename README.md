@@ -102,6 +102,7 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 | `npm run test:db` | Ujian RLS/RPC/pengebilan/laporan tahunan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
 | `npm run bench:db` | Ujian beban: 100 sekolah × 1,000 murid (4.8 juta rekod kehadiran, ~1 GB). Gagal jika mana-mana pertanyaan satu sekolah melebihi 500 ms. Jalankan selepas mengubah polisi RLS, view atau indeks. |
 | `npm run test:backup` | Ujian kendiri skrip backup: dump → restore → banding manifest, dan pastikan bilangan salah, checksum salah, data rosak dan definisi diubah **ditolak**. Turut menguji penyulitan `age` jika dipasang. |
+| `npm run e2e` | Suite E2E Playwright (8 aliran, mod demo): bina, `vite preview`, jalankan semua. `npm run e2e -- pajsk` untuk satu sahaja. Kali pertama: `npx playwright install chromium`. |
 | `npm run test:functions` | Ujian Edge Functions pembayaran & e-mel (Deno, dimuat turun automatik melalui `npx`) |
 
 ## Struktur
@@ -122,11 +123,27 @@ supabase/
 workers/
   notify/      Cloudflare Worker: peringatan, laporan PAJSK bulanan, outbox e-mel (docs/WORKERS.md)
   media/       Cloudflare Worker: gambar dalam R2 dengan URL bertandatangan (docs/MEDIA.md)
+e2e/           ujian E2E Playwright (npm run e2e)
 scripts/
   backup/      backup harian: dump, semakan restore, ujian kendiri (docs/BACKUP.md)
 .github/workflows/
+  ci.yml       semakan automatik setiap push (lihat di bawah)
   backup.yml   backup harian tersulit ke Cloudflare R2
 ```
+
+## CI
+
+`.github/workflows/ci.yml` berjalan pada setiap push dan pull request. Lima kerja berjalan serentak:
+
+| Kerja | Menyemak |
+|---|---|
+| app | typecheck (aplikasi dan dua Worker), ujian unit, build, bundle `wrangler --dry-run` bagi kedua-dua Worker |
+| database | semua ujian SQL (RLS, RPC, pengebilan, PAJSK, akses gambar) dan `test:backup` |
+| functions | ujian Edge Function (Deno) |
+| e2e | 8 suite Playwright dalam mod demo. Jika gagal, tangkapan skrin dimuat naik sebagai artifact |
+| bench | ujian beban 100 sekolah, setiap Isnin dan atas permintaan (**Run workflow → bench**) |
+
+Untuk menghalang kod yang gagal daripada digabungkan, hidupkan **Settings → Branches → Branch protection** pada `main` dengan *Require status checks to pass*.
 
 ## Prestasi pada skala
 

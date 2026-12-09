@@ -1,0 +1,40 @@
+const { chromium } = require('playwright');
+const OUT = require('./shots.cjs');
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+  const page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`[console] ${m.text()}`); });
+  page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+  const base = process.env.E2E_BASE || 'http://localhost:4173/';
+  await page.goto(base);
+  await page.getByText('Masuk sebagai Setiausaha Kokurikulum').click();
+  await page.waitForSelector('text=Purata kehadiran');
+  const routes = [
+    ['dashboard', '#/'], ['laporan-baru', '#/laporan/baru'], ['rekod', '#/laporan'], ['opr-baru', '#/opr/baru'],
+    ['opr', '#/opr'], ['unit', '#/unit'], ['murid', '#/murid'], ['import', '#/import'], ['profil-murid', '#/profil-murid'], ['tetapan', '#/tetapan'],
+  ];
+  for (const [name, hash] of routes) {
+    await page.goto(base + hash);
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: OUT + name + '.png', fullPage: true });
+    const h1 = await page.locator('h1').first().textContent().catch(() => '?');
+    console.log(name.padEnd(14), '→', h1);
+  }
+  // print views
+  await page.goto(base + '#/laporan');
+  await page.locator('a[title="PDF laporan"]').first().click();
+  await page.waitForSelector('.sheet');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: OUT + 'print-laporan.png', fullPage: true });
+  await page.goto(base + '#/opr');
+  await page.getByText('PDF OPR').first().click();
+  await page.waitForSelector('.sheet');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: OUT + 'print-opr.png', fullPage: true });
+  console.log('opr sheets:', await page.locator('.sheet').count());
+  console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
+  await browser.close();
+  if (errors.length) process.exit(1);
+})().catch((e) => { console.error(e); process.exit(1); });

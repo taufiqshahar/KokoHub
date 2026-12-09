@@ -1,0 +1,103 @@
+# Every push and pull request: types, unit tests, build, both Workers' bundles,
+# database (RLS/RPC) tests, the backup self-test, Edge Function tests and the E2E
+# suite. Weekly (and on demand): the 100-school load benchmark.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      bench:
+        description: Also run the 100-school load benchmark (a few minutes)
+        type: boolean
+        default: false
+  schedule:
+    - cron: '41 20 * * 0'   # Monday 04:41 Malaysia time: load benchmark
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Types, unit tests, build, Worker bundles
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Workers bundle (wrangler dry run, no account needed)
+        run: |
+          for w in notify media; do
+            (cd "workers/$w" && npx -y wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/$w" >/dev/null)
+            echo "$w: $(du -k "$RUNNER_TEMP/$w/index.js" | cut -f1) KiB"
+          done
+
+  database:
+    name: Database tests and backup self-test
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: PostgreSQL binaries, jq, age
+        run: |
+          ls /usr/lib/postgresql/*/bin/initdb >/dev/null 2>&1 || need=postgresql
+          sudo apt-get update -qq && sudo apt-get install -y -qq $need jq age >/dev/null
+          ls /usr/lib/postgresql/*/bin/initdb
+      - run: bash supabase/tests/run.sh
+      - run: bash scripts/backup/selftest.sh
+
+  functions:
+    name: Edge Function tests (Deno)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd supabase/functions && npx -y deno@2 test --no-prompt
+
+  e2e:
+    name: E2E (demo mode, Chromium)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env:
+          E2E_SHOTS: ${{ runner.temp }}/shots
+      - name: Screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+
+  bench:
+    name: Load benchmark (100 schools × 1,000 students)
+    if: github.event_name == 'schedule' || inputs.bench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: PostgreSQL binaries
+        run: ls /usr/lib/postgresql/*/bin/initdb >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql >/dev/null)
+      - run: bash supabase/bench/run.sh
