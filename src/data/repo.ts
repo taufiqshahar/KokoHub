@@ -1,5 +1,5 @@
 // Repository port. UI depends only on this interface; adapters implement it:
-//  - SupabaseRepo: production, multi-tenant, RLS-enforced
+//  - PostgrestRepo: production, multi-tenant, RLS-enforced (any PostgREST: Supabase today)
 //  - DemoRepo: in-browser sandbox for trials / sales demos (no sign-up)
 
 import type {
@@ -55,7 +55,7 @@ export type PajskAssessmentInput = Omit<PajskAssessment, 'year'>;
 export type PajskExtraInput = { studentId: string; element: PajskExtraElement | null; marks: number; note: string };
 
 export interface Repo {
-  readonly mode: 'demo' | 'supabase';
+  readonly mode: 'demo' | 'live';
 
   // --- auth
   currentUser(): Promise<AuthUser | null>;
@@ -176,6 +176,13 @@ export function toAppError(err: unknown): AppError {
   if (code === '42501') return new AppError(msg.includes('row-level security') ? 'Anda tiada kebenaran untuk tindakan ini.' : msg, code);
   if (code === '23503') return new AppError('Data rujukan tidak sah atau telah dipadam.', code);
   if (code === 'KH402') return new AppError(msg, 'subscription');
+  // Raw constraint errors from Postgres are English and name internal columns; our own
+  // RAISE ... USING errcode = 'check_violation' messages are already Malay and pass through.
+  if (code === '23514' && /violates check constraint/.test(msg)) {
+    return new AppError('Sesetengah maklumat tidak sah, terlalu pendek atau terlalu panjang. Semak borang dan cuba lagi.', code);
+  }
+  if (code === '23502') return new AppError('Sila lengkapkan semua maklumat wajib.', code);
+  if (code === '22001') return new AppError('Teks yang dimasukkan terlalu panjang.', code);
   if (code === '23514' || code === '22023' || code === 'P0001' || code === 'P0002') return new AppError(msg, code);
   if (/Failed to fetch|NetworkError|network/i.test(msg)) return new AppError('Tiada sambungan internet. Cuba lagi.', 'network');
   return new AppError(msg || 'Ralat tidak dijangka.', code);

@@ -101,6 +101,7 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 | `npm test` | Ujian unit domain (Vitest) |
 | `npm run test:db` | Ujian RLS/RPC/pengebilan/laporan tahunan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
 | `npm run bench:db` | Ujian beban: 100 sekolah × 1,000 murid (4.8 juta rekod kehadiran, ~1 GB). Gagal jika mana-mana pertanyaan satu sekolah melebihi 500 ms. Jalankan selepas mengubah polisi RLS, view atau indeks. |
+| `npm run test:api` | Ujian integrasi lapisan data: `PostgrestRepo` dan Worker gambar terhadap **PostgREST sebenar** (pelayan yang sama digunakan Supabase) di atas Postgres sementara, dengan JWT sebenar. Perlukan binari `postgrest` dalam PATH atau `POSTGREST_BIN`. `bash supabase/tests/api.sh serve` membiarkan pelayan hidup untuk nyahpepijat. |
 | `npm run test:backup` | Ujian kendiri skrip backup: dump → restore → banding manifest, dan pastikan bilangan salah, checksum salah, data rosak dan definisi diubah **ditolak**. Turut menguji penyulitan `age` jika dipasang. |
 | `npm run e2e` | Suite E2E Playwright (8 aliran, mod demo): bina, `vite preview`, jalankan semua. `npm run e2e -- pajsk` untuk satu sahaja. Kali pertama: `npx playwright install chromium`. |
 | `npm run test:functions` | Ujian Edge Functions pembayaran & e-mel (Deno, dimuat turun automatik melalui `npx`) |
@@ -110,7 +111,7 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 ```
 src/
   domain/   logik tulen: jenis, format, statistik, parser import, validasi (+ ujian)
-  data/     antara muka Repo + SupabaseRepo + DemoRepo + data benih demo
+  data/     antara muka Repo + PostgrestRepo (+ penyesuai auth/media) + DemoRepo + data benih demo
   pages/    skrin aplikasi
   print/    templat cetak A4 (PDF melalui "Simpan sebagai PDF")
   ui/       kit komponen, ikon, carta SVG, layout
@@ -133,12 +134,13 @@ scripts/
 
 ## CI
 
-`.github/workflows/ci.yml` berjalan pada setiap push dan pull request. Lima kerja berjalan serentak:
+`.github/workflows/ci.yml` berjalan pada setiap push dan pull request. Enam kerja berjalan serentak:
 
 | Kerja | Menyemak |
 |---|---|
 | app | typecheck (aplikasi dan dua Worker), ujian unit, build, bundle `wrangler --dry-run` bagi kedua-dua Worker |
 | database | semua ujian SQL (RLS, RPC, pengebilan, PAJSK, akses gambar) dan `test:backup` |
+| api | `test:api` terhadap PostgREST v13 (imej Docker dipin dengan digest) |
 | functions | ujian Edge Function (Deno) |
 | e2e | 8 suite Playwright dalam mod demo. Jika gagal, tangkapan skrin dimuat naik sebagai artifact |
 | bench | ujian beban 100 sekolah, setiap Isnin dan atas permintaan (**Run workflow → bench**) |
