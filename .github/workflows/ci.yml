@@ -38,7 +38,7 @@ jobs:
       - run: npm run build
       - name: Workers bundle (wrangler dry run, no account needed)
         run: |
-          for w in notify media; do
+          for w in notify media auth; do
             (cd "workers/$w" && npx -y wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/$w" >/dev/null)
             echo "$w: $(du -k "$RUNNER_TEMP/$w/index.js" | cut -f1) KiB"
           done

@@ -1,0 +1,19 @@
+// kokohub-auth — sign-in for KokoHub (Better Auth). See docs/AUTH.md for setup.
+// Settings (AUTH_URL, APP_URL, APP_ORIGINS, EMAIL_FROM, GOOGLE_CLIENT_ID) go in the
+// dashboard; secrets (BETTER_AUTH_SECRET, RESEND_API_KEY, GOOGLE_CLIENT_SECRET) with
+// `npx wrangler secret put`, never in this file.
+{
+  "name": "kokohub-auth",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // pg needs Node's net/tls/crypto APIs.
+  "compatibility_flags": ["nodejs_compat"],
+  // Production: a custom domain on the same site as the app (auth.<your domain>).
+  "workers_dev": true,
+  "preview_urls": false,
+  // Create it with --caching-disabled: cached reads would let a signed-out session or a
+  // rate-limit counter look stale (docs/AUTH.md, step 2).
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_WITH_HYPERDRIVE_ID" }],
+  "triggers": { "crons": ["17 19 * * *"] },
+  "observability": { "enabled": true }
+}

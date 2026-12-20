@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { signInError } from '../data/betterAuth';
 import { repo } from '../data';
 import { Button, Field, Input, errMsg } from '../ui/kit';
 import { Icon } from '../ui/Icon';
@@ -15,7 +16,17 @@ export function Login() {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // A failed sign-in comes back as ?error=CODE (used or expired link, Google cancelled).
+  const [error, setError] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const msg = signInError(params.get('error'));
+    if (msg) {
+      params.delete('error');
+      const qs = params.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
+    }
+    return msg;
+  });
 
   async function submit(e: FormEvent) {
     e.preventDefault();

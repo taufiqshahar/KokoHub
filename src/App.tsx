@@ -6,6 +6,7 @@ import { match, useRoute } from './lib/router';
 import { Layout } from './ui/Layout';
 import { Button, Empty, Spinner, errMsg } from './ui/kit';
 import { Login } from './pages/Login';
+import { ConfirmSignIn } from './pages/ConfirmSignIn';
 import { Onboarding } from './pages/Onboarding';
 import { Dashboard } from './pages/Dashboard';
 import { MeetingForm } from './pages/MeetingForm';
@@ -40,14 +41,30 @@ const ACTIVE_KEY = 'kokohub-active-school';
 
 export function App() {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
+  const [authError, setAuthError] = useState<string | null>(null);
   const { path, query } = useRoute();
-  useEffect(() => {
-    void repo.currentUser().then(setUser);
-    return repo.onAuthChange((u) => { resetPlatformAdminCache(); setUser(u); });
+  const loadUser = useCallback(() => {
+    setAuthError(null);
+    // The sign-in service may be unreachable (offline, outage): say so, never spin forever.
+    repo.currentUser().then(setUser, (e: unknown) => setAuthError(errMsg(e)));
   }, []);
+  useEffect(() => {
+    loadUser();
+    return repo.onAuthChange((u) => { resetPlatformAdminCache(); setUser(u); });
+  }, [loadUser]);
   // Public: certificate verification works for anyone who scans the QR, signed in or not.
   const verify = match('/sahkan/:token', path);
   if (verify) return <VerifyCertificate token={verify.token!} />;
+  // A sign-in e-mail's link: confirm with one click before using it (see ConfirmSignIn).
+  if (path === '/masuk') return <ConfirmSignIn pautan={query.get('pautan')} />;
+  if (user === undefined && authError) {
+    return (
+      <div className="auth-panel" style={{ minHeight: '100vh' }}>
+        <Empty icon="alert" title="Tidak dapat menyemak log masuk">{authError}</Empty>
+        <Button onClick={loadUser} icon="refresh">Cuba lagi</Button>
+      </div>
+    );
+  }
   if (user === undefined) return <Spinner />;
   if (!user) return <Login />;
 

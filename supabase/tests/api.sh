@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The app's real data layer (PostgrestRepo) and the media Worker's access check,
-# against a real PostgREST in front of a throw-away PostgreSQL with every migration:
+# The app's real data layer (PostgrestRepo), the media Worker's access check and the
+# auth Worker (Better Auth, whose JWTs PostgREST must accept), against a real PostgREST in front of a throw-away PostgreSQL with every migration:
 # signed tokens, roles and RLS exactly as in production.
 #
 # Needs PostgreSQL 15+ binaries (PATH or PG_BIN) and the PostgREST binary (PATH or
@@ -30,17 +30,25 @@ PSQL=(psql -h "$TMP" -p "$PORT" -U postgres -d postgres -X -q -v ON_ERROR_STOP=1
 export PGOPTIONS='-c client_min_messages=warning'
 "${PSQL[@]}" -f "$HERE/00_supabase_stubs.sql" >/dev/null
 for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f" >/dev/null; done
+# Identity tables for the auth Worker; it logs in as kokohub_auth (trust auth on the socket).
+"${PSQL[@]}" -f "$ROOT/supabase/platform/better_auth.sql" >/dev/null
+"${PSQL[@]}" -c "alter role kokohub_auth login;"
 # PostgREST logs in as `authenticator` and switches to the role named in each token.
 "${PSQL[@]}" -c "create role authenticator login noinherit; grant anon, authenticated, service_role to authenticator;"
 
 SECRET="$(head -c 48 /dev/urandom | base64 | tr -d '/+=' | head -c 48)"
+# Keys PostgREST accepts, as a JWKS file: the HS256 test secret now; the auth test adds
+# the auth Worker's public key and asks PostgREST to reload, as key rotation would.
+JWKS="$TMP/jwks.json"
+K="$(printf %s "$SECRET" | base64 -w0 | tr '+/' '-_' | tr -d '=')"
+printf '{"keys":[{"kty":"oct","alg":"HS256","k":"%s"}]}' "$K" > "$JWKS"
 cat > "$TMP/postgrest.conf" <<CONF
 db-uri = "postgresql:///postgres?host=$TMP&port=$PORT&user=authenticator"
 db-schemas = "public"
 db-anon-role = "anon"
 db-pool = 5
 db-max-rows = 1000
-jwt-secret = "$SECRET"
+jwt-secret = "@$JWKS"
 server-host = "127.0.0.1"
 server-port = $API_PORT
 log-level = "error"
@@ -58,4 +66,5 @@ if [ "${1:-}" = "serve" ]; then
 fi
 # db-max-rows = 1000 mirrors Supabase, so the repository's paging is really exercised.
 KOKOHUB_API_URL="http://127.0.0.1:$API_PORT" KOKOHUB_JWT_SECRET="$SECRET" \
+KOKOHUB_PSQL="-h $TMP -p $PORT -U postgres" KOKOHUB_JWKS_FILE="$JWKS" KOKOHUB_AUTH_DB="postgresql:///postgres?host=$TMP&port=$PORT&user=kokohub_auth" \
   npx vitest run --dir "$ROOT" 'api.test'

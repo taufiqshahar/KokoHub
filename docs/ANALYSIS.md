@@ -89,7 +89,7 @@
 Pelayar (React SPA, statik)
    │  Repo (antara muka)
    ├── PostgrestRepo ──► mana-mana PostgREST: Postgres + RLS (Supabase hari ini, Neon esok)
-   │      ├── AuthProvider ──► Supabase Auth (boleh ditukar: Better Auth)
+   │      ├── AuthProvider ──► Supabase Auth, atau Worker kokohub-auth (Better Auth)
    │      └── MediaClient  ──► Worker R2 (VITE_MEDIA_URL) atau Supabase Storage
    └── DemoRepo      ──► localStorage (mencerminkan peraturan RLS)
 ```
