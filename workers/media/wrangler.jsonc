@@ -9,5 +9,16 @@
   "workers_dev": true,
   "preview_urls": false,
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "kokohub-media" }],
-  "observability": { "enabled": true }
+  // Settings set in the dashboard survive `wrangler deploy` (it would wipe them otherwise).
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  // Staging: its own bucket, so test uploads never mix with real photos.
+  "env": {
+    "staging": {
+      "name": "kokohub-media-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "kokohub-media-staging" }]
+    }
+  }
 }

@@ -71,8 +71,9 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    Kunci anon selamat didedahkan kepada pelayar kerana semua akses dikawal oleh RLS. **Jangan** sekali-kali letak kunci `service_role` di frontend.
 5. Pilihan (disyorkan untuk >1 GB gambar): simpan gambar di Cloudflare R2 dengan Worker `kokohub-media` dan tetapkan `VITE_MEDIA_URL`. Lihat [`docs/MEDIA.md`](docs/MEDIA.md).
    Tanpa Supabase (Neon + Worker log masuk `kokohub-auth`): tetapkan `VITE_DB_REST_URL` dan `VITE_AUTH_URL`. Lihat [`docs/AUTH.md`](docs/AUTH.md).
+   Pelancaran ke staging dan production (Cloudflare + Neon, migrasi, ujian asap, rollback): [`docs/STAGING.md`](docs/STAGING.md).
 6. Untuk menerima bayaran dan menghantar e-mel peringatan, ikut [`docs/BILLING.md`](docs/BILLING.md): Billplz, Resend, pg_cron dan butiran penjual.
-7. `npm run build`. Folder `dist/` ialah laman statik dan boleh dihoskan di Netlify, Vercel, Cloudflare Pages atau Firebase Hosting.
+7. `npm run build`. Folder `dist/` ialah laman statik. Hos yang disyorkan ialah Cloudflare (`wrangler.jsonc`, percuma), yang menggunakan header keselamatan dalam `dist/_headers`. Netlify juga membaca fail ini. Di hos lain, seperti Vercel atau Firebase, salin header itu ke dalam konfigurasi hos tersebut.
 
 ### Aliran pengguna
 
@@ -104,6 +105,8 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 | `npm run bench:db` | Ujian beban: 100 sekolah × 1,000 murid (4.8 juta rekod kehadiran, ~1 GB). Gagal jika mana-mana pertanyaan satu sekolah melebihi 500 ms. Jalankan selepas mengubah polisi RLS, view atau indeks. |
 | `npm run test:api` | Ujian integrasi: `PostgrestRepo`, Worker gambar dan Worker log masuk (pautan e-mel → JWT → RLS, keselamatan, pindah pengguna dari Supabase) terhadap **PostgREST sebenar** (pelayan yang sama digunakan Supabase) di atas Postgres sementara, dengan JWT sebenar. Perlukan binari `postgrest` dalam PATH atau `POSTGREST_BIN`. `bash supabase/tests/api.sh serve` membiarkan pelayan hidup untuk nyahpepijat. |
 | `npm run test:backup` | Ujian kendiri skrip backup: dump → restore → banding manifest, dan pastikan bilangan salah, checksum salah, data rosak dan definisi diubah **ditolak**. Turut menguji penyulitan `age` jika dipasang. |
+| `npm run test:migrate` | Ujian kendiri runner migrasi `scripts/db/migrate.sh`. Ia menguji skema yang sama dengan ujian, larian semula, fail baharu, fail diubah (**ditolak**), fail gagal (dibatalkan sepenuhnya), dua runner serentak, baseline dan jadual sibuk (`lock_timeout`). |
+| `npm run test:deploy` | Ujian kendiri hosting dan ujian asap selepas pelancaran. Aplikasi dihidangkan oleh runtime Cloudflare (`wrangler dev`, tanpa akaun) dengan `_headers` sebenar. Pelancaran yang betul mesti lulus. Pangkalan data yang bocor dan binaan yang salah mesti **ditolak**. |
 | `npm run e2e` | Suite E2E Playwright (8 aliran, mod demo): bina, `vite preview`, jalankan semua. `npm run e2e -- pajsk` untuk satu sahaja. Kali pertama: `npx playwright install chromium`. |
 | `npm run test:functions` | Ujian Edge Functions pembayaran & e-mel (Deno, dimuat turun automatik melalui `npx`) |
 
@@ -121,7 +124,7 @@ supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
   bench/       ujian beban 100 sekolah (npm run bench:db)
-  platform/    jadual identiti Better Auth (Neon sahaja, bukan Supabase)
+  platform/    pengganti platform Supabase untuk Neon/CI (peranan, auth.uid) + jadual Better Auth. Jangan dijalankan pada Supabase
   tests/       ujian SQL: RLS, pengebilan, e-mel, laporan tahunan, sijil, PAJSK, prestasi RLS, akses gambar
 workers/
   notify/      Cloudflare Worker: peringatan, laporan PAJSK bulanan, outbox e-mel (docs/WORKERS.md)
@@ -131,9 +134,14 @@ e2e/           ujian E2E Playwright (npm run e2e)
 scripts/
   backup/      backup harian: dump, semakan restore, ujian kendiri (docs/BACKUP.md)
   auth/        pindah pengguna dari Supabase Auth dengan ID yang sama (docs/AUTH.md)
+  db/          runner migrasi: ledger, checksum, kunci, --status/--baseline (docs/STAGING.md)
+  deploy/      ujian asap selepas pelancaran + ujian kendirinya
+  build/       header keselamatan (CSP) yang ditulis ke dist/_headers semasa build
+wrangler.jsonc  hosting aplikasi di Cloudflare (static assets), production + staging
 .github/workflows/
   ci.yml       semakan automatik setiap push (lihat di bawah)
   backup.yml   backup harian tersulit ke Cloudflare R2
+  deploy.yml   staging automatik selepas CI lulus di main; production dengan tangan + kelulusan (docs/STAGING.md)
 ```
 
 ## CI
@@ -142,11 +150,11 @@ scripts/
 
 | Kerja | Menyemak |
 |---|---|
-| app | typecheck (aplikasi dan tiga Worker), ujian unit, build, bundle `wrangler --dry-run` bagi ketiga-tiga Worker |
-| database | semua ujian SQL (RLS, RPC, pengebilan, PAJSK, akses gambar) dan `test:backup` |
+| app | typecheck (aplikasi dan tiga Worker), ujian unit, build, bundle `wrangler --dry-run` bagi ketiga-tiga Worker (production dan staging), `test:deploy` |
+| database | semua ujian SQL (RLS, RPC, pengebilan, PAJSK, akses gambar), `test:backup` dan `test:migrate` |
 | api | `test:api` terhadap PostgREST v13 (imej Docker dipin dengan digest), termasuk aliran log masuk penuh |
 | functions | ujian Edge Function (Deno) |
-| e2e | 8 suite Playwright dalam mod demo. Jika gagal, tangkapan skrin dimuat naik sebagai artifact |
+| e2e | 8 suite Playwright dalam mod demo, di bawah header keselamatan (CSP) production. Jika gagal, tangkapan skrin dimuat naik sebagai artifact |
 | bench | ujian beban 100 sekolah, setiap Isnin dan atas permintaan (**Run workflow → bench**) |
 
 Untuk menghalang kod yang gagal daripada digabungkan, hidupkan **Settings → Branches → Branch protection** pada `main` dengan *Require status checks to pass*.
@@ -172,6 +180,7 @@ Peraturan untuk polisi baharu (dikuatkuasakan oleh `supabase/tests/67_rls_perfor
 - No. KP disimpan dalam jadual `student_identities`, yang hanya boleh dibaca oleh staf (`admin`/`pk`).
 - Gambar disimpan dalam bucket peribadi (`school-media` di Supabase, atau R2 melalui `kokohub-media` jika `VITE_MEDIA_URL` ditetapkan) dan hanya boleh diakses dengan URL bertandatangan yang tamat tempoh. Ahli sekolah lain tidak boleh membacanya. Jenis fail disemak dari bait sebenar. Lihat [docs/MEDIA.md](docs/MEDIA.md).
 - Log masuk tanpa kata laluan (pautan e-mel sekali guna, Google). Dengan `kokohub-auth`: sesi dalam cookie `HttpOnly`, JWT 15 minit dalam memori, semakan CSRF/CORS/open-redirect dan had cubaan diuji. Lihat [docs/AUTH.md](docs/AUTH.md).
+- Aplikasi dihidangkan dengan Content-Security-Policy yang ketat (`script-src 'self'`, tiada skrip sebaris, hanya pelayan persekitaran itu dalam `connect-src`, tidak boleh dibenamkan), HSTS dan `nosniff`. Polisi dijana daripada tetapan build, dan diuji oleh semua suite E2E. Lihat [docs/STAGING.md](docs/STAGING.md).
 - Setiap perubahan pada jadual utama direkodkan dalam `audit_log`.
 - Sistem menghalang sekolah daripada kehilangan admin terakhir.
 - Pangkalan data dibackup setiap hari, disulitkan dengan kunci awam `age`, ke Cloudflare R2. Setiap backup dipulihkan dan disemak sebelum dimuat naik. Kunci peribadi disimpan di luar talian. Lihat [docs/BACKUP.md](docs/BACKUP.md).

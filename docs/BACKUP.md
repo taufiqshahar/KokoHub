@@ -4,7 +4,7 @@ Workflow `.github/workflows/backup.yml` berjalan setiap hari pada 03:17 waktu Ma
 
 | | |
 |---|---|
-| **Apa** | Skema `public` dan `app`: semua jadual, data, fungsi, polisi RLS, GRANT dan indeks. Juga data log masuk (`auth.users`, `auth.identities`) jika jadual itu wujud. |
+| **Apa** | Skema `public` dan `app`: semua jadual, data, fungsi, polisi RLS, GRANT dan indeks. Juga data log masuk jika jadualnya wujud: `auth.users` dan `auth.identities` (Supabase), atau `auth.users`, `auth.accounts` dan `auth.jwks` (Worker `kokohub-auth` di Neon). |
 | **Konsisten** | Satu snapshot: `pg_dump` dan bilangan baris dalam manifest dibaca dari transaksi yang sama. |
 | **Disemak setiap hari** | Sebelum dimuat naik, backup dipulihkan ke PostgreSQL 17 yang kosong. Ia kemudian dibandingkan dengan manifest: bilangan baris **tepat** bagi setiap jadual, dan cap jari setiap definisi (fungsi, polisi, GRANT, kekangan, indeks, lajur, trigger, enum). Jika ada beza, tiada apa yang dimuat naik dan workflow gagal. |
 | **Disulitkan** | Dengan kunci **awam** `age`. Kunci peribadi tidak pernah berada di GitHub atau Cloudflare. |
@@ -24,7 +24,11 @@ Data sebenar biasanya kurang termampat berbanding data sintetik. Anggap 50–150
 
 - **Gambar di Supabase Storage.** Selepas gambar dipindahkan ke R2 ([MEDIA.md](MEDIA.md)) dan `R2_MEDIA_BUCKET` ditetapkan, workflow ini turut menyalin gambar baharu setiap hari ke `media/`. Sebelum itu, gambar di Supabase tiada backup.
 - **Tetapan platform.** Ini termasuk tetapan Auth, rahsia Edge Function/Worker dan DNS. Simpan senarai tetapan ini dalam pengurus kata laluan.
-- **Struktur skema `auth`.** Hanya datanya yang dibackup. Strukturnya milik platform (Supabase, atau Better Auth kelak).
+- **Struktur skema `auth`.** Hanya datanya yang dibackup. Strukturnya datang dari platform: Supabase, atau `supabase/platform/10_better_auth.sql` di Neon.
+- **Sesi log masuk, pautan e-mel dan kiraan had cubaan** (`auth.sessions`, `auth.verifications`, `auth.rate_limits`). Ini disengajakan.
+  - Semuanya tamat dalam beberapa hari.
+  - Memulihkan sesi lama boleh menghidupkan semula sesi yang sudah dilog keluar.
+  - Selepas pemulihan, pengguna hanya perlu log masuk semula.
 
 ## Kenapa reka bentuk ini
 
@@ -140,14 +144,16 @@ RESTORE_URL='postgresql://...' scripts/backup/verify.sh pulih
 
 Langkah 3 ialah prosedur yang sama yang diuji setiap hari dan oleh `npm run test:backup`. Prosedurnya:
 
-1. Ia memasang peranan dan fungsi platform yang minimum (`supabase/tests/00_supabase_stubs.sql`).
+1. Ia memasang peranan dan fungsi platform yang minimum (`supabase/platform/00_bootstrap.sql`).
 2. Ia memulihkan skema, data dan GRANT.
 3. Ia membuktikan bahawa hasilnya sama dengan manifest.
 
 Pangkalan data hasilnya sedia digunakan. Arahkan aplikasi atau Worker kepadanya.
 
 - **Ke projek Supabase baharu:** skema `auth` dan `storage` sudah wujud di sana, jadi langkau stub. Jalankan `pg_restore --no-owner` seperti dalam `verify.sh`, kemudian `pg_restore --data-only` bagi fail `*-auth.pgc`.
-- **Ke Neon:** cipta *branch* atau projek baharu, kemudian ikut langkah 3. Data log masuk (`*-auth.pgc`) dipulihkan mengikut sistem auth yang digunakan ketika itu.
+- **Ke Neon:** cipta *branch* atau projek baharu, kemudian ikut langkah 3.
+  - Untuk data log masuk, jalankan `supabase/platform/10_better_auth.sql` dahulu.
+  - Kemudian pulihkan `*-auth.pgc` satu jadual demi satu, mengikut susunan `extra_tables` dalam manifest. `verify.sh` melakukan perkara yang sama dan menyemak bilangan setiap jadual.
 - **Hanya satu jadual atau satu sekolah:** pulihkan ke pangkalan data sementara, kemudian salin baris yang diperlukan dengan `\copy`. Jangan pulihkan ke atas produksi.
 
 ## Keselamatan

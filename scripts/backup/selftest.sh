@@ -18,7 +18,7 @@ if [ "$(id -u)" = "0" ]; then chown -R postgres "$TMP"; RUN_AS=(runuser -u postg
 url() { echo "postgresql:///$1?host=$TMP&port=$PORT&user=postgres"; }
 export PGOPTIONS='-c client_min_messages=warning'
 PSQL=(psql "$(url postgres)" -X -q -v ON_ERROR_STOP=1)
-"${PSQL[@]}" -f "$ROOT/supabase/tests/00_supabase_stubs.sql" >/dev/null
+"${PSQL[@]}" -f "$ROOT/supabase/platform/00_bootstrap.sql" >/dev/null
 for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f" >/dev/null; done
 "${PSQL[@]}" -v schools=3 -v students=40 -f "$ROOT/supabase/bench/seed.sql" >/dev/null
 "${PSQL[@]}" -c "create table auth.users (id uuid primary key, email text);
@@ -77,5 +77,30 @@ if command -v age >/dev/null && command -v age-keygen >/dev/null; then
 else
   echo "(age not installed: encryption round trip skipped)"
 fi
+
+# Neon + kokohub-auth: the logins are our own tables. They must be backed up (sessions
+# excepted), restored and counted; a missing row must be caught.
+"${PSQL[@]}" -c "create database neon_src" >/dev/null
+NEON=(psql "$(url neon_src)" -X -q -v ON_ERROR_STOP=1)
+"${NEON[@]}" -f "$ROOT/supabase/platform/00_bootstrap.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do "${NEON[@]}" -f "$f" >/dev/null; done
+"${NEON[@]}" -f "$ROOT/supabase/platform/10_better_auth.sql" >/dev/null
+"${NEON[@]}" -v schools=1 -v students=5 -f "$ROOT/supabase/bench/seed.sql" >/dev/null
+"${NEON[@]}" -c "insert into auth.users (id, name, email, email_verified) select gen_random_uuid(), 'Guru ' || g, 'guru' || g || '@sekolah.test', true from generate_series(1, 3) g;
+  insert into auth.accounts (user_id, account_id, provider_id, updated_at) select id, 'sub-' || email, 'google', now() from auth.users;
+  insert into auth.jwks (public_key, private_key, alg, created_at) values ('{}', 'encrypted', 'ES256', now());
+  insert into auth.sessions (user_id, token, expires_at, updated_at) select id, gen_random_uuid()::text, now() + interval '30 days', now() from auth.users;" >/dev/null
+nout="$TMP/neon"
+DATABASE_URL="$(url neon_src)" "$HERE/backup.sh" "$nout" >/dev/null
+nm="$(ls "$nout"/*Z.json)"
+jq -e '.extra_tables == ["auth.users", "auth.accounts", "auth.jwks"] and .extra_counts == {"auth.users": 3, "auth.accounts": 3, "auth.jwks": 1}' "$nm" >/dev/null \
+  || fail "Neon logins not in the manifest as expected: $(jq -c '{extra_tables, extra_counts}' "$nm")"
+RESTORE_URL="$(fresh neon_ok)" "$HERE/verify.sh" "$nout" | grep -q "7 login rows" || fail "a good Neon backup did not verify with its logins"
+cp "$nm" "$TMP/nm.bak"
+jq '.extra_counts["auth.accounts"] += 1' "$TMP/nm.bak" > "$nm"
+if RESTORE_URL="$(fresh neon_bad)" "$HERE/verify.sh" "$nout" 2>"$TMP/err" >/dev/null; then fail "a missing login row passed"; fi
+grep -q "auth.accounts has 3 rows" "$TMP/err" || fail "missing login row failed for another reason: $(cat "$TMP/err")"
+cp "$TMP/nm.bak" "$nm"
+echo "Neon logins (users, Google accounts, signing keys) backed up, restored and counted; sessions left out"
 
 echo "backup selftest ok: good backup verifies; wrong count, bad checksum, damaged data and altered definition are caught"

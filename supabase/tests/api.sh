@@ -28,10 +28,10 @@ if [ "$(id -u)" = "0" ]; then chown -R postgres "$TMP"; RUN_AS=(runuser -u postg
 
 PSQL=(psql -h "$TMP" -p "$PORT" -U postgres -d postgres -X -q -v ON_ERROR_STOP=1)
 export PGOPTIONS='-c client_min_messages=warning'
-"${PSQL[@]}" -f "$HERE/00_supabase_stubs.sql" >/dev/null
+"${PSQL[@]}" -f "$ROOT/supabase/platform/00_bootstrap.sql" >/dev/null
 for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f" >/dev/null; done
 # Identity tables for the auth Worker; it logs in as kokohub_auth (trust auth on the socket).
-"${PSQL[@]}" -f "$ROOT/supabase/platform/better_auth.sql" >/dev/null
+"${PSQL[@]}" -f "$ROOT/supabase/platform/10_better_auth.sql" >/dev/null
 "${PSQL[@]}" -c "alter role kokohub_auth login;"
 # PostgREST logs in as `authenticator` and switches to the role named in each token.
 "${PSQL[@]}" -c "create role authenticator login noinherit; grant anon, authenticated, service_role to authenticator;"

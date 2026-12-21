@@ -66,9 +66,11 @@ const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log(
   await page.locator('.sheet.cert').last().screenshot({ path: OUT + 'cert-participation.png' });
 
   // ---- SCAN the QR exactly as rendered on the certificate (rasterise SVG → jsQR)
-  await page.addScriptTag({ path: JSQR });
-  const scanned = await first.locator('.cert-verify svg').evaluate(async (svg) => {
-    const xml = new XMLSerializer().serializeToString(svg);
+  // The app's CSP rightly refuses injected scripts, so the decoder runs on a blank page.
+  const xml = await first.locator('.cert-verify svg').evaluate((svg) => new XMLSerializer().serializeToString(svg));
+  const scanner = await ctx.newPage();
+  await scanner.addScriptTag({ path: JSQR });
+  const scanned = await scanner.evaluate(async (xml) => {
     const img = new Image();
     img.src = 'data:image/svg+xml;base64,' + btoa(xml);
     await img.decode();
@@ -77,7 +79,8 @@ const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log(
     const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 400); g.drawImage(img, 0, 0, 400, 400);
     return window.jsQR(g.getImageData(0, 0, 400, 400).data, 400, 400)?.data ?? null;
-  });
+  }, xml);
+  await scanner.close();
   const printedUrl = await first.locator('.cert-url').textContent();
   assert(scanned && scanned === printedUrl, `printed QR decodes to the printed link (${scanned})`);
   assert(/#\/sahkan\/[0-9a-f]{32}$/.test(scanned), 'link carries a 32-hex token');

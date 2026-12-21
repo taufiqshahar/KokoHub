@@ -17,7 +17,7 @@ if [ "$(id -u)" = "0" ]; then chown -R postgres "$TMP"; RUN_AS=(runuser -u postg
 "${RUN_AS[@]}" "$PG_BIN/pg_ctl" -D "$TMP/data" -o "-p $PORT -k $TMP -c listen_addresses='' -c shared_buffers=256MB" -l "$TMP/log" -w start >/dev/null
 
 PSQL=(psql -h "$TMP" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
-"${PSQL[@]}" -f "$ROOT/supabase/tests/00_supabase_stubs.sql" >/dev/null
+"${PSQL[@]}" -f "$ROOT/supabase/platform/00_bootstrap.sql" >/dev/null
 for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f" >/dev/null; done
 echo "→ seeding (a few minutes)"
 start=$(date +%s)
