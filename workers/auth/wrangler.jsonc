@@ -15,5 +15,19 @@
   // rate-limit counter look stale (docs/AUTH.md, step 2).
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_WITH_HYPERDRIVE_ID" }],
   "triggers": { "crons": ["17 19 * * *"] },
-  "observability": { "enabled": true }
+  // Settings set in the dashboard survive `wrangler deploy` (it would wipe them otherwise).
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  // Staging: its own Worker and its own Hyperdrive to the staging database. Bindings are
+  // not inherited, so each one is repeated. The deploy workflow fills in the Hyperdrive
+  // id from the staging environment's HYPERDRIVE_ID variable (docs/STAGING.md).
+  "env": {
+    "staging": {
+      "name": "kokohub-auth-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_WITH_HYPERDRIVE_ID" }],
+      "triggers": { "crons": ["17 19 * * *"] }
+    }
+  }
 }

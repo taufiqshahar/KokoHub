@@ -1,0 +1,125 @@
+# Deploys KokoHub to Cloudflare + Neon. See docs/STAGING.md for the one-time setup.
+#
+#   staging     after every green CI run on main (once STAGING_ENABLED is 'true'),
+#               or by hand.
+#   production  only by hand (Actions → deploy → Run workflow → production), from main,
+#               and only once a reviewer approves the `production` environment.
+#
+# Order: database migrations (additive first), then the Workers, then the app, then a
+# read-only smoke test. Settings come from the GitHub environment of the same name, so
+# staging and production use the same variable names with different values. Worker
+# secrets (Resend, Better Auth, signing keys) stay in Cloudflare and never pass here.
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy (main only)
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: read
+
+# One deploy per target at a time, never cancelled half-way through a migration.
+concurrency:
+  group: deploy-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  WRANGLER: wrangler@4.176.0
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.target || 'staging' }}
+    # Automatic runs: only a push to this repository's main whose CI passed (a pull
+    # request from a fork's own "main" branch must never reach the secrets).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.STAGING_ENABLED == 'true' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment:
+      name: ${{ inputs.target || 'staging' }}
+      url: ${{ vars.APP_URL }}
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      REF: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      APP_URL: ${{ vars.APP_URL }}
+      AUTH_URL: ${{ vars.AUTH_URL }}
+      DB_REST_URL: ${{ vars.DB_REST_URL }}
+      MEDIA_URL: ${{ vars.MEDIA_URL }}
+      FUNCTIONS_URL: ${{ vars.FUNCTIONS_URL }}
+      HYPERDRIVE_ID: ${{ vars.HYPERDRIVE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Exactly the commit CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Check settings
+        run: |
+          missing=()
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL APP_URL AUTH_URL DB_REST_URL; do
+            [ -n "${!v}" ] || missing+=("$v")
+          done
+          [ ${#missing[@]} -eq 0 ] || { echo "::error::Missing in the '$TARGET' environment: ${missing[*]} (docs/STAGING.md)"; exit 1; }
+          [ "$REF" = main ] || { echo "::error::Deploys go out from main only (this run is on $REF)."; exit 1; }
+          [ -z "$HYPERDRIVE_ID" ] || [[ "$HYPERDRIVE_ID" =~ ^[0-9a-f]{32}$ ]] || { echo "::error::HYPERDRIVE_ID is not a Hyperdrive id"; exit 1; }
+          for v in APP_URL AUTH_URL DB_REST_URL MEDIA_URL FUNCTIONS_URL; do
+            [ -z "${!v}" ] || [[ "${!v}" =~ ^https://[^[:space:]/]+(/[^[:space:]]*)?$ ]] || { echo "::error::$v must be an https URL"; exit 1; }
+          done
+          case "$TARGET" in staging) echo "ENVFLAG=--env=staging" >> "$GITHUB_ENV" ;; production) echo "ENVFLAG=--env=" >> "$GITHUB_ENV" ;; esac
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+
+      - name: Database migrations
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+          bash scripts/db/migrate.sh --platform --status || true
+          bash scripts/db/migrate.sh --platform
+
+      # Code and bindings only: each Worker's settings and secrets stay as set in
+      # Cloudflare (keep_vars), and the smoke test checks they match this environment.
+      - name: Workers (auth, media, notify)
+        run: |
+          if [ -z "$HYPERDRIVE_ID" ]; then
+            # First run: the schema (and the kokohub_auth role) now exist, which Hyperdrive needs.
+            echo "::error::Database ready. Next: give kokohub_auth a password, create its Hyperdrive, set HYPERDRIVE_ID, run again (docs/STAGING.md, step 4)."
+            exit 1
+          fi
+          sed -i "s/REPLACE_WITH_HYPERDRIVE_ID/$HYPERDRIVE_ID/g" workers/auth/wrangler.jsonc
+          (cd workers/auth && npx -y "$WRANGLER" deploy "$ENVFLAG")
+          if [ -n "$MEDIA_URL" ]; then (cd workers/media && npx -y "$WRANGLER" deploy "$ENVFLAG"); fi
+          (cd workers/notify && npx -y "$WRANGLER" deploy "$ENVFLAG")
+
+      - name: App
+        env:
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_ANON_KEY: ''
+          VITE_DB_REST_URL: ${{ vars.DB_REST_URL }}
+          VITE_AUTH_URL: ${{ vars.AUTH_URL }}
+          VITE_MEDIA_URL: ${{ vars.MEDIA_URL }}
+          VITE_FUNCTIONS_URL: ${{ vars.FUNCTIONS_URL }}
+        run: |
+          npm run build
+          npx -y "$WRANGLER" deploy "$ENVFLAG"
+
+      - name: Smoke test
+        run: bash scripts/deploy/smoke.sh

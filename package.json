@@ -15,6 +15,7 @@
     "bench:db": "bash supabase/bench/run.sh",
     "test:backup": "bash scripts/backup/selftest.sh",
     "test:migrate": "bash scripts/db/selftest.sh",
+    "test:deploy": "bash scripts/deploy/selftest.sh",
     "test:functions": "cd supabase/functions && npx -y deno@2 test --no-prompt",
     "e2e": "bash e2e/run.sh"
   },

@@ -22,9 +22,14 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  WRANGLER_SEND_METRICS: 'false'
+  # Same pinned version as deploy.yml.
+  WRANGLER: wrangler@4.176.0
+
 jobs:
   app:
-    name: Types, unit tests, build, Worker bundles
+    name: Types, unit tests, build, Worker bundles, hosting
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -36,12 +41,18 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: Workers bundle (wrangler dry run, no account needed)
+      - name: Workers bundle, production and staging (wrangler dry run, no account needed)
         run: |
           for w in notify media auth; do
-            (cd "workers/$w" && npx -y wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/$w" >/dev/null)
+            for e in "" staging; do
+              (cd "workers/$w" && npx -y "$WRANGLER" deploy --dry-run --env="$e" --outdir "$RUNNER_TEMP/$w$e" >/dev/null)
+            done
             echo "$w: $(du -k "$RUNNER_TEMP/$w/index.js" | cut -f1) KiB"
           done
+          npx -y "$WRANGLER" deploy --dry-run --env="" >/dev/null && npx -y "$WRANGLER" deploy --dry-run --env=staging >/dev/null
+          echo "app: static assets config ok"
+      - name: App hosting and post-deploy smoke test (Cloudflare runtime, no account)
+        run: bash scripts/deploy/selftest.sh
 
   database:
     name: Database tests, backup and migration self-tests

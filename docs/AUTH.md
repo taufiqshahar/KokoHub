@@ -57,6 +57,8 @@ Tiada kata laluan langsung, jadi tiada pangkalan data kata laluan untuk bocor da
 
 ### 1. Pangkalan data
 
+Workflow `deploy.yml` mencipta skema ini melalui runner migrasi (docs/STAGING.md). Hanya kata laluan perlu ditetapkan dengan tangan.
+
 ```bash
 psql "$NEON_OWNER_URL" -f supabase/platform/10_better_auth.sql
 # Kata laluan rawak, tidak disimpan di mana-mana fail:

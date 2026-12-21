@@ -1,0 +1,23 @@
+// kokohub-app — the web app itself, served by Cloudflare from dist/ (Workers static
+// assets: no Worker code runs, so requests are free and unlimited). Security headers
+// and caching come from dist/_headers, written by the build from the same VITE_*
+// settings (scripts/build/securityHeaders.ts). Deployed by .github/workflows/deploy.yml;
+// see docs/STAGING.md.
+{
+  "name": "kokohub-app",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    // The app routes after '#'; any other path opens the app rather than an error page.
+    "not_found_handling": "single-page-application"
+  },
+  "env": {
+    "staging": {
+      "name": "kokohub-app-staging",
+      "workers_dev": true,
+      "preview_urls": false
+    }
+  }
+}
