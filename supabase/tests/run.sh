@@ -16,7 +16,7 @@ if [ "$(id -u)" = "0" ]; then chown -R postgres "$TMP"; RUN_AS=(runuser -u postg
 "${RUN_AS[@]}" "$PG_BIN/pg_ctl" -D "$TMP/data" -o "-p $PORT -k $TMP -c listen_addresses=''" -l "$TMP/log" -w start >/dev/null
 
 PSQL=(psql -h "$TMP" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
-"${PSQL[@]}" -f "$HERE/00_supabase_stubs.sql"
+"${PSQL[@]}" -f "$ROOT/supabase/platform/00_bootstrap.sql"
 for f in "$ROOT"/supabase/migrations/*.sql; do
   echo "→ applying $(basename "$f")"
   "${PSQL[@]}" -f "$f"

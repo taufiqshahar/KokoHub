@@ -1,4 +1,4 @@
--- Step 2: load the export into the kokohub-auth tables (supabase/platform/better_auth.sql).
+-- Step 2: load the export into the kokohub-auth tables (supabase/platform/10_better_auth.sql).
 --
 --   cd "$DIR" && psql "$NEW_DB_URL" -f "$REPO/scripts/auth/import-users.sql"
 --

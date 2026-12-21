@@ -1,6 +1,8 @@
--- Minimal stand-ins for the Supabase platform objects, so migrations and RLS
--- tests run on a plain PostgreSQL (CI or local) without the Supabase stack.
--- NOT applied to a real Supabase project.
+-- The platform objects Supabase provides (API roles, auth.uid(), auth.jwt(), the storage
+-- tables the old photo policies refer to), for a plain PostgreSQL: Neon, self-hosted,
+-- CI, the SQL tests and backup verification all start from this file.
+-- Idempotent. NEVER apply it to a Supabase project, which has its own.
+-- On Neon it is applied by scripts/db/migrate.sh --platform.
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;

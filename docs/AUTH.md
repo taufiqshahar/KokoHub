@@ -58,7 +58,7 @@ Tiada kata laluan langsung, jadi tiada pangkalan data kata laluan untuk bocor da
 ### 1. Pangkalan data
 
 ```bash
-psql "$NEON_OWNER_URL" -f supabase/platform/better_auth.sql
+psql "$NEON_OWNER_URL" -f supabase/platform/10_better_auth.sql
 # Kata laluan rawak, tidak disimpan di mana-mana fail:
 psql "$NEON_OWNER_URL" -c "alter role kokohub_auth with login password '$(openssl rand -base64 32)'"
 ```

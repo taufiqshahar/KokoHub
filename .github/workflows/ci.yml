@@ -44,7 +44,7 @@ jobs:
           done
 
   database:
-    name: Database tests and backup self-test
+    name: Database tests, backup and migration self-tests
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -57,6 +57,7 @@ jobs:
           ls /usr/lib/postgresql/*/bin/initdb
       - run: bash supabase/tests/run.sh
       - run: bash scripts/backup/selftest.sh
+      - run: bash scripts/db/selftest.sh
 
   api:
     name: Data layer against real PostgREST
