@@ -34,6 +34,12 @@ const OUT = require('./shots.cjs');
   await page.waitForTimeout(400);
   await page.screenshot({ path: OUT + 'print-opr.png', fullPage: true });
   console.log('opr sheets:', await page.locator('.sheet').count());
+  // A sign-in e-mail link that is not ours is never followed: no button, an explanation.
+  await page.goto(base + '#/masuk?pautan=' + encodeURIComponent('https://evil.example/api/auth/magic-link/verify?token=x'));
+  await page.waitForSelector('text=Pautan log masuk tidak sah');
+  const forwarded = await page.getByText('Teruskan log masuk').count();
+  console.log('masuk (bad link) buttons:', forwarded);
+  if (forwarded) errors.push('[masuk] a foreign sign-in link offered a button');
   console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
   await browser.close();
   if (errors.length) process.exit(1);

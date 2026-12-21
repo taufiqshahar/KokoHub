@@ -38,7 +38,7 @@ jobs:
       - run: npm run build
       - name: Workers bundle (wrangler dry run, no account needed)
         run: |
-          for w in notify media; do
+          for w in notify media auth; do
             (cd "workers/$w" && npx -y wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/$w" >/dev/null)
             echo "$w: $(du -k "$RUNNER_TEMP/$w/index.js" | cut -f1) KiB"
           done
@@ -57,6 +57,32 @@ jobs:
           ls /usr/lib/postgresql/*/bin/initdb
       - run: bash supabase/tests/run.sh
       - run: bash scripts/backup/selftest.sh
+
+  api:
+    name: Data layer against real PostgREST
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Same server Supabase runs; pinned by digest (linux/amd64), statically linked.
+      POSTGREST_IMAGE: postgrest/postgrest:v13.0.8@sha256:78009f2af21b261c01b07c60e12933a8d3978a1600a3c00e4598fe57efdef578
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: PostgreSQL binaries
+        run: |
+          ls /usr/lib/postgresql/*/bin/initdb >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql >/dev/null; }
+          ls /usr/lib/postgresql/*/bin/initdb
+      - name: PostgREST binary
+        run: |
+          id=$(docker create "$POSTGREST_IMAGE")
+          docker cp "$id:/bin/postgrest" "$RUNNER_TEMP/postgrest"
+          docker rm "$id" >/dev/null
+          "$RUNNER_TEMP/postgrest" --version
+          echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
+      - run: bash supabase/tests/api.sh
 
   functions:
     name: Edge Function tests (Deno)

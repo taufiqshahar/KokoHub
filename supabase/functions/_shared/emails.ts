@@ -47,7 +47,7 @@ export function escapeHtml(s: unknown): string {
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
 
-interface Draft {
+export interface Draft {
   subject: string;
   heading: string;
   paragraphs: string[];   // plain text; escaped when rendered
@@ -297,6 +297,11 @@ export function renderNotification(n: NotificationRow, appUrl: string): Rendered
   const d = draft(n, appUrl);
   const school = str(n.payload.school_name, 'sekolah anda');
   const footer = d.footer ?? `E-mel ini dihantar kepada pentadbir KokoHub ${school}. Ada soalan? Balas e-mel ini.`;
+  return renderEmail(d, footer);
+}
+
+/** The shared KokoHub e-mail layout (HTML + plain text) for any draft. */
+export function renderEmail(d: Draft, footer: string): RenderedEmail {
   const P = 'margin:0 0 12px;font-size:15px;line-height:1.55';
   const bullets = d.bullets?.length ? d.bullets : null;
   const after = d.after ?? [];

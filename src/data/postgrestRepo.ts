@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { PostgrestClient } from '@supabase/postgrest-js';
 import type {
   Component, ImportRow, Meeting, MeetingInput, MeetingSummary, Membership, MySchool, Program,
   ProgramInput, Role, School, Student, StudentAttendanceSummary, Teacher, Unit, UnitAdvisor,
@@ -14,11 +14,12 @@ import {
   AppError, type PajskAssessmentInput, type PajskExtraInput, type PlatformInvoice, toAppError, type AttendanceDetail, type AuthUser, type CreateSchoolInput, type ImageKind, type Member,
   type Repo, type StudentInput, type TeacherInput, type UnitInput,
 } from './repo';
-import { createMediaClient, type MediaClient } from './mediaClient';
+import type { AuthProvider } from './auth';
+import { startCheckout } from './checkout';
+import type { MediaClient } from './mediaClient';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const BUCKET = 'school-media';
 const und = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
 const hhmm = (t?: string | null) => (t ? t.slice(0, 5) : undefined);
 
@@ -50,9 +51,12 @@ const toUnit = (r: Row): Unit => ({
   id: r.id, component: r.component, name: r.name, maxMembers: r.max_members,
   registrationOpen: r.registration_open, active: r.active,
 });
+// PostgREST embeds a reverse relation as an array unless the FK columns are themselves unique.
+// student_identities' FK is the composite (school_id, student_id), so it arrives as [] or [{…}].
+const first = (v: unknown): Row | undefined => (Array.isArray(v) ? v[0] : (v as Row | null) ?? undefined);
 const toStudent = (r: Row): Student => ({
   id: r.id, name: r.name, gender: und(r.gender), grade: r.grade, className: r.class_name, status: r.status,
-  photoPath: und(r.photo_path), icNo: und(r.student_identities?.ic_no),
+  photoPath: und(r.photo_path), icNo: und(first(r.student_identities)?.ic_no),
 });
 const toMembership = (r: Row): Membership => ({
   id: r.id, year: r.year, studentId: r.student_id, unitId: r.unit_id, component: r.component,
@@ -111,52 +115,68 @@ const programPayload = (schoolId: string, p: ProgramInput) => ({
   })),
 });
 
-export class SupabaseRepo implements Repo {
-  readonly mode = 'supabase' as const;
-  private readonly db: SupabaseClient;
-  private readonly urlCache = new Map<string, { url: string; exp: number }>();
+export interface PostgrestRepoOptions {
+  /** PostgREST root: https://<ref>.supabase.co/rest/v1, a Neon Data API URL, or any PostgREST. */
+  restUrl: string;
+  auth: AuthProvider;
+  media: MediaClient;
+  /** Where billing-checkout lives (Supabase: https://<ref>.supabase.co/functions/v1). */
+  functionsUrl: string;
+  /** Sent on every request (Supabase needs `apikey`). */
+  headers?: Record<string, string>;
+  /** Bearer token when nobody is signed in (Supabase: the anon key); none = PostgREST's anon role. */
+  anonToken?: string;
+  fetch?: typeof fetch;
+}
 
-  private readonly media?: MediaClient;
+/**
+ * Production repository: every read and write goes through PostgREST with the
+ * signed-in user's token, so Row Level Security in the database decides access.
+ * Nothing here is specific to one hosting provider (see supabase.ts for that).
+ */
+export class PostgrestRepo implements Repo {
+  readonly mode = 'live' as const;
+  private readonly db: PostgrestClient;
+  private readonly auth: AuthProvider;
+  private readonly media: MediaClient;
+  private readonly functionsUrl: string;
+  private readonly headers: Record<string, string>;
 
-  /** With mediaUrl, photos go through the kokohub-media Worker (R2); otherwise Supabase Storage. */
-  constructor(url: string, anonKey: string, mediaUrl?: string) {
-    this.db = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
-    if (mediaUrl) {
-      this.media = createMediaClient(mediaUrl, async () => (await this.db.auth.getSession()).data.session?.access_token ?? null);
-    }
+  constructor(o: PostgrestRepoOptions) {
+    this.auth = o.auth;
+    this.media = o.media;
+    this.functionsUrl = o.functionsUrl;
+    this.headers = o.headers ?? {};
+    const base = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+    const authed: typeof fetch = async (input, init) => {
+      const headers = new Headers(init?.headers);
+      const token = (await o.auth.accessToken()) ?? o.anonToken;
+      if (token) headers.set('Authorization', `Bearer ${token}`);
+      else headers.delete('Authorization');
+      return base(input, { ...init, headers });
+    };
+    this.db = new PostgrestClient(o.restUrl, { headers: this.headers, fetch: authed });
   }
 
   // ---- auth --------------------------------------------------------------
-  async currentUser(): Promise<AuthUser | null> {
-    const { data } = await this.db.auth.getSession();
-    const u = data.session?.user;
-    return u ? { id: u.id, email: u.email ?? '' } : null;
+  currentUser(): Promise<AuthUser | null> {
+    return this.auth.currentUser();
   }
 
   onAuthChange(cb: (user: AuthUser | null) => void): () => void {
-    const { data } = this.db.auth.onAuthStateChange((_e, session) => {
-      const u = session?.user;
-      cb(u ? { id: u.id, email: u.email ?? '' } : null);
-    });
-    return () => data.subscription.unsubscribe();
+    return this.auth.onAuthChange(cb);
   }
 
-  async signInWithEmail(email: string): Promise<void> {
-    const { error } = await this.db.auth.signInWithOtp({
-      email, options: { emailRedirectTo: window.location.origin + window.location.pathname },
-    });
-    if (error) throw toAppError(error);
+  signInWithEmail(email: string): Promise<void> {
+    return this.auth.signInWithEmail(email);
   }
 
-  async signInWithGoogle(): Promise<void> {
-    const { error } = await this.db.auth.signInWithOAuth({
-      provider: 'google', options: { redirectTo: window.location.origin + window.location.pathname },
-    });
-    if (error) throw toAppError(error);
+  signInWithGoogle(): Promise<void> {
+    return this.auth.signInWithGoogle();
   }
 
-  async signOut(): Promise<void> {
-    await this.db.auth.signOut();
+  signOut(): Promise<void> {
+    return this.auth.signOut();
   }
 
   // ---- tenancy -----------------------------------------------------------
@@ -512,24 +532,13 @@ export class SupabaseRepo implements Repo {
   }
 
   // ---- media -------------------------------------------------------------
-  async uploadImage(schoolId: string, kind: ImageKind, blob: Blob): Promise<string> {
-    if (this.media) return this.media.upload(schoolId, kind, blob);
-    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
-    const path = `${schoolId}/${kind}/${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;
-    const { error } = await this.db.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, upsert: false });
-    if (error) throw toAppError(error);
-    return path;
+  uploadImage(schoolId: string, kind: ImageKind, blob: Blob): Promise<string> {
+    return this.media.upload(schoolId, kind, blob);
   }
 
   async imageUrl(path: string): Promise<string> {
     if (path.startsWith('data:') || path.startsWith('blob:') || path.startsWith('http')) return path;
-    if (this.media) return this.media.url(path);
-    const hit = this.urlCache.get(path);
-    if (hit && hit.exp > Date.now()) return hit.url;
-    const { data, error } = await this.db.storage.from(BUCKET).createSignedUrl(path, 3600);
-    if (error || !data) throw toAppError(error);
-    this.urlCache.set(path, { url: data.signedUrl, exp: Date.now() + 50 * 60 * 1000 });
-    return data.signedUrl;
+    return this.media.url(path);
   }
 
   async promoteYear(schoolId: string, newYear: number) {
@@ -572,15 +581,7 @@ export class SupabaseRepo implements Repo {
   }
 
   async startCheckout(invoiceId: string): Promise<string> {
-    const { data, error } = await this.db.functions.invoke<{ url?: string }>('billing-checkout', { body: { invoice_id: invoiceId } });
-    if (error) {
-      // FunctionsHttpError carries the Response; surface our Malay message from it.
-      const ctx = (error as { context?: Response }).context;
-      const body = ctx ? ((await ctx.json().catch(() => null)) as { error?: string } | null) : null;
-      throw new AppError(body?.error ?? 'Gerbang pembayaran tidak dapat dihubungi. Cuba sebentar lagi.', 'checkout');
-    }
-    if (!data?.url || !/^https:\/\//.test(data.url)) throw new AppError('Pautan pembayaran tidak sah.', 'checkout');
-    return data.url;
+    return startCheckout(this.functionsUrl, invoiceId, await this.auth.accessToken(), this.headers);
   }
 
   async platformSettings(): Promise<PlatformSettings> {

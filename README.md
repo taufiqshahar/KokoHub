@@ -70,6 +70,7 @@ Walaupun Supabase sudah dikonfigurasi, tambah `?demo` pada URL (cth. `https://ap
    ```
    Kunci anon selamat didedahkan kepada pelayar kerana semua akses dikawal oleh RLS. **Jangan** sekali-kali letak kunci `service_role` di frontend.
 5. Pilihan (disyorkan untuk >1 GB gambar): simpan gambar di Cloudflare R2 dengan Worker `kokohub-media` dan tetapkan `VITE_MEDIA_URL`. Lihat [`docs/MEDIA.md`](docs/MEDIA.md).
+   Tanpa Supabase (Neon + Worker log masuk `kokohub-auth`): tetapkan `VITE_DB_REST_URL` dan `VITE_AUTH_URL`. Lihat [`docs/AUTH.md`](docs/AUTH.md).
 6. Untuk menerima bayaran dan menghantar e-mel peringatan, ikut [`docs/BILLING.md`](docs/BILLING.md): Billplz, Resend, pg_cron dan butiran penjual.
 7. `npm run build`. Folder `dist/` ialah laman statik dan boleh dihoskan di Netlify, Vercel, Cloudflare Pages atau Firebase Hosting.
 
@@ -97,10 +98,11 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 |--------|--------|
 | `npm run dev` | Pelayan pembangunan |
 | `npm run build` | Semakan jenis + build produksi |
-| `npm run typecheck` | Semakan jenis TypeScript (aplikasi dan Worker `kokohub-notify`) |
+| `npm run typecheck` | Semakan jenis TypeScript (aplikasi dan tiga Worker) |
 | `npm test` | Ujian unit domain (Vitest) |
 | `npm run test:db` | Ujian RLS/RPC/pengebilan/laporan tahunan terhadap Postgres sementara. Perlukan `postgres`, `initdb` dan `psql` dalam PATH. |
 | `npm run bench:db` | Ujian beban: 100 sekolah × 1,000 murid (4.8 juta rekod kehadiran, ~1 GB). Gagal jika mana-mana pertanyaan satu sekolah melebihi 500 ms. Jalankan selepas mengubah polisi RLS, view atau indeks. |
+| `npm run test:api` | Ujian integrasi: `PostgrestRepo`, Worker gambar dan Worker log masuk (pautan e-mel → JWT → RLS, keselamatan, pindah pengguna dari Supabase) terhadap **PostgREST sebenar** (pelayan yang sama digunakan Supabase) di atas Postgres sementara, dengan JWT sebenar. Perlukan binari `postgrest` dalam PATH atau `POSTGREST_BIN`. `bash supabase/tests/api.sh serve` membiarkan pelayan hidup untuk nyahpepijat. |
 | `npm run test:backup` | Ujian kendiri skrip backup: dump → restore → banding manifest, dan pastikan bilangan salah, checksum salah, data rosak dan definisi diubah **ditolak**. Turut menguji penyulitan `age` jika dipasang. |
 | `npm run e2e` | Suite E2E Playwright (8 aliran, mod demo): bina, `vite preview`, jalankan semua. `npm run e2e -- pajsk` untuk satu sahaja. Kali pertama: `npx playwright install chromium`. |
 | `npm run test:functions` | Ujian Edge Functions pembayaran & e-mel (Deno, dimuat turun automatik melalui `npx`) |
@@ -110,7 +112,7 @@ Semua peraturan dikuatkuasa di pangkalan data (Row Level Security), bukan hanya 
 ```
 src/
   domain/   logik tulen: jenis, format, statistik, parser import, validasi (+ ujian)
-  data/     antara muka Repo + SupabaseRepo + DemoRepo + data benih demo
+  data/     antara muka Repo + PostgrestRepo (+ penyesuai auth/media) + DemoRepo + data benih demo
   pages/    skrin aplikasi
   print/    templat cetak A4 (PDF melalui "Simpan sebagai PDF")
   ui/       kit komponen, ikon, carta SVG, layout
@@ -119,13 +121,16 @@ supabase/
   migrations/  skema, RLS, RPC, storan, pengebilan
   functions/   Edge Functions: Billplz (checkout, webhook), e-mel (billing-notify) + ujian Deno
   bench/       ujian beban 100 sekolah (npm run bench:db)
+  platform/    jadual identiti Better Auth (Neon sahaja, bukan Supabase)
   tests/       ujian SQL: RLS, pengebilan, e-mel, laporan tahunan, sijil, PAJSK, prestasi RLS, akses gambar
 workers/
   notify/      Cloudflare Worker: peringatan, laporan PAJSK bulanan, outbox e-mel (docs/WORKERS.md)
   media/       Cloudflare Worker: gambar dalam R2 dengan URL bertandatangan (docs/MEDIA.md)
+  auth/        Cloudflare Worker: log masuk Better Auth (pautan e-mel, Google), JWT untuk RLS (docs/AUTH.md)
 e2e/           ujian E2E Playwright (npm run e2e)
 scripts/
   backup/      backup harian: dump, semakan restore, ujian kendiri (docs/BACKUP.md)
+  auth/        pindah pengguna dari Supabase Auth dengan ID yang sama (docs/AUTH.md)
 .github/workflows/
   ci.yml       semakan automatik setiap push (lihat di bawah)
   backup.yml   backup harian tersulit ke Cloudflare R2
@@ -133,12 +138,13 @@ scripts/
 
 ## CI
 
-`.github/workflows/ci.yml` berjalan pada setiap push dan pull request. Lima kerja berjalan serentak:
+`.github/workflows/ci.yml` berjalan pada setiap push dan pull request. Enam kerja berjalan serentak:
 
 | Kerja | Menyemak |
 |---|---|
-| app | typecheck (aplikasi dan dua Worker), ujian unit, build, bundle `wrangler --dry-run` bagi kedua-dua Worker |
+| app | typecheck (aplikasi dan tiga Worker), ujian unit, build, bundle `wrangler --dry-run` bagi ketiga-tiga Worker |
 | database | semua ujian SQL (RLS, RPC, pengebilan, PAJSK, akses gambar) dan `test:backup` |
+| api | `test:api` terhadap PostgREST v13 (imej Docker dipin dengan digest), termasuk aliran log masuk penuh |
 | functions | ujian Edge Function (Deno) |
 | e2e | 8 suite Playwright dalam mod demo. Jika gagal, tangkapan skrin dimuat naik sebagai artifact |
 | bench | ujian beban 100 sekolah, setiap Isnin dan atas permintaan (**Run workflow → bench**) |
@@ -165,6 +171,7 @@ Peraturan untuk polisi baharu (dikuatkuasakan oleh `supabase/tests/67_rls_perfor
 
 - No. KP disimpan dalam jadual `student_identities`, yang hanya boleh dibaca oleh staf (`admin`/`pk`).
 - Gambar disimpan dalam bucket peribadi (`school-media` di Supabase, atau R2 melalui `kokohub-media` jika `VITE_MEDIA_URL` ditetapkan) dan hanya boleh diakses dengan URL bertandatangan yang tamat tempoh. Ahli sekolah lain tidak boleh membacanya. Jenis fail disemak dari bait sebenar. Lihat [docs/MEDIA.md](docs/MEDIA.md).
+- Log masuk tanpa kata laluan (pautan e-mel sekali guna, Google). Dengan `kokohub-auth`: sesi dalam cookie `HttpOnly`, JWT 15 minit dalam memori, semakan CSRF/CORS/open-redirect dan had cubaan diuji. Lihat [docs/AUTH.md](docs/AUTH.md).
 - Setiap perubahan pada jadual utama direkodkan dalam `audit_log`.
 - Sistem menghalang sekolah daripada kehilangan admin terakhir.
 - Pangkalan data dibackup setiap hari, disulitkan dengan kunci awam `age`, ke Cloudflare R2. Setiap backup dipulihkan dan disemak sebelum dimuat naik. Kunci peribadi disimpan di luar talian. Lihat [docs/BACKUP.md](docs/BACKUP.md).
